@@ -6,6 +6,12 @@ import { useRouter } from 'next/navigation'
 import { normalizeCloudRunResults, NormalizedResult } from '../lib/normalizeCloudRun'
 import AdModal from './AdModal'
 import Spinner from './Spinner'
+import Button from './ui/Button'
+import PageHeader from './ui/PageHeader'
+import Alert from './ui/Alert'
+import SegmentedControl from './ui/SegmentedControl'
+import { Field, Input } from './ui/Field'
+import { DriveIcon, InstagramIcon, SearchIcon, UploadIcon } from './ui/Icons'
 
 export default function VideoQuery(): React.ReactElement {
   const router = useRouter()
@@ -847,59 +853,34 @@ export default function VideoQuery(): React.ReactElement {
   // Load tracked ads on mount
   React.useEffect(() => { fetchTrackedAds() }, [])
 
-  return (
-    <div className="max-w-3xl mx-auto px-4 mt-8">
-      <div className="bg-white rounded-xl shadow-card p-4">
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold">Upload Video to Track Ad Usage</h1>
-          <p className="text-sm text-gray-500 mt-2">Upload a video, provide an Instagram reel URL, or use a Google Drive link. We'll scan active ads to see if it's being used.</p>
-        </div>
+  const resetForm = () => { setFile(null); setInstagramUrl(''); setDriveUrl(''); setResults(null); setImageItems(null); setAdInfos(null); setActiveAdId(null); setError(null); setPageId(''); setSelectedBrand(null); setSearchQuery(''); setSearchResults(null); if (fileInputRef.current) fileInputRef.current.value = '' }
 
-        <form className="mt-4" onSubmit={submit}>
-          {/* Upload mode toggle */}
-          <div className="mb-6">
-            <label className="block text-sm font-medium mb-3">Video Source</label>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setUploadMode('file')}
-                className={`flex-1 px-4 py-3 rounded-lg border-2 font-medium transition-colors ${
-                  uploadMode === 'file'
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
-                }`}
-              >
-                📁 Upload File
-              </button>
-              <button
-                type="button"
-                onClick={() => setUploadMode('instagram')}
-                className={`flex-1 px-4 py-3 rounded-lg border-2 font-medium transition-colors ${
-                  uploadMode === 'instagram'
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
-                }`}
-              >
-                📷 Instagram Reel URL
-              </button>
-              <button
-                type="button"
-                onClick={() => setUploadMode('drive')}
-                className={`flex-1 px-4 py-3 rounded-lg border-2 font-medium transition-colors ${
-                  uploadMode === 'drive'
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
-                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
-                }`}
-              >
-                ☁️ Google Drive Link
-              </button>
-            </div>
-          </div>
+  return (
+    <div>
+      <PageHeader
+        title="Track New Video"
+        meta={<span className="text-sm text-slate-500">Upload Video to Track Ad Usage — upload a video, provide an Instagram reel URL, or use a Google Drive link. We'll scan active ads to see if it's being used.</span>}
+      />
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <form onSubmit={submit}>
+          <div className="space-y-6 p-5 sm:p-6">
+          <Field label="Video Source">
+            <SegmentedControl<typeof uploadMode>
+              label="Video Source"
+              value={uploadMode}
+              onChange={setUploadMode}
+              options={[
+                { value: 'file', label: 'Upload File', icon: <UploadIcon /> },
+                { value: 'instagram', label: 'Instagram Reel URL', icon: <InstagramIcon /> },
+                { value: 'drive', label: 'Google Drive Link', icon: <DriveIcon /> },
+              ]}
+            />
+          </Field>
 
           {uploadMode === 'file' ? (
-            <>
-              {/* File upload section */}
-              <label className="block text-sm font-medium">Video File</label>
+            <Field label="Video File">
+              <input ref={fileInputRef} type="file" accept="video/*" onChange={onFileChange} className="hidden" />
+              {!file && (
               <div
                 onDragOver={onDragOver}
                 onDragLeave={onDragLeave}
@@ -907,200 +888,190 @@ export default function VideoQuery(): React.ReactElement {
                 onClick={onDropClick}
                 role="button"
                 tabIndex={0}
-                className={`mt-4 border-2 ${dragActive ? 'border-indigo-400 bg-indigo-50' : 'border-gray-300'} border-dashed rounded-xl py-16 flex flex-col items-center justify-center cursor-pointer hover:border-indigo-300`}
+                className={`flex cursor-pointer items-center gap-4 rounded-xl border border-dashed px-5 py-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 ${dragActive ? 'border-primary-500 bg-primary-50' : 'border-slate-300 hover:border-primary-500 hover:bg-slate-50'}`}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onDropClick() }}
               >
-                <svg className="h-20 w-20 text-indigo-600" xmlns="http://www.w3.org/2000/svg" xmlnsXlink="http://www.w3.org/1999/xlink" viewBox="0 0 477.075 477.075" fill="currentColor" aria-hidden="true">
-                  <g></g>
-                  <g></g>
-                  <g>
-                    <g>
-                      <g>
-                        <path d="M358.387,159.975h-38.9c-7.5,0-13.5,6-13.5,13.5s6,13.5,13.5,13.5h38.9c19.1,0,34.7,15.6,34.7,34.7v193.8 c0,19.1-15.6,34.7-34.7,34.7h-239.8c-19.1,0-34.7-15.6-34.7-34.7v-193.9c0-19.1,15.6-34.7,34.7-34.7h38.9c7.5,0,13.5-6,13.5-13.5 s-6-13.5-13.5-13.5h-38.9c-34,0-61.7,27.7-61.7,61.7v193.8c0,34,27.7,61.7,61.7,61.7h239.9c34,0,61.7-27.7,61.7-61.7v-193.8 C420.087,187.575,392.387,159.975,358.387,159.975z" />
-                        <path d="M166.987,104.175l58-58v218c0,7.5,6,13.5,13.5,13.5s13.5-6,13.5-13.5v-218l58,58c2.6,2.6,6.1,4,9.5,4s6.9-1.3,9.5-4 c5.3-5.3,5.3-13.8,0-19.1l-81.1-81.1c-5.3-5.3-13.8-5.3-19.1,0l-81.1,81.1c-5.3,5.3-5.3,13.8,0,19.1 C153.187,109.475,161.687,109.475,166.987,104.175z" />
-                      </g>
-                    </g>
-                  </g>
-                </svg>
-                <div className="text-lg text-gray-700 mt-3">Drag &amp; drop your video here or click to browse</div>
-                <div className="text-sm text-gray-400 mt-1">MP4, MOV · Max 500MB</div>
-                <input ref={fileInputRef} type="file" accept="video/*" onChange={onFileChange} className="hidden" />
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600"><UploadIcon className="h-5 w-5" /></span>
+                <div>
+                  <div className="text-sm font-medium text-slate-800">Drag &amp; drop your video here or <span className="text-primary-600">click to browse</span></div>
+                  <div className="mt-0.5 text-xs text-slate-500">MP4, MOV · Max 500MB</div>
+                </div>
               </div>
+              )}
 
               {file && (
-                <div className="mt-3 flex items-center gap-3">
-                  {fileThumbnail ? (
-                    <img src={fileThumbnail} alt={file.name} className="w-28 h-20 rounded object-cover border" />
-                  ) : (
-                    <div className="w-28 h-20 bg-gray-100 rounded flex items-center justify-center text-xs text-gray-500">Generating thumbnail…</div>
+                <div className={`relative flex items-center gap-3 overflow-hidden rounded-xl border p-2.5 transition-colors ${isUploading ? 'border-primary-300 bg-primary-50/40' : 'border-slate-200'}`}>
+                  <div className="relative shrink-0">
+                  {isUploading && (
+                    <div className="absolute inset-0 z-10 flex items-center justify-center rounded-md bg-slate-900/50">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    </div>
                   )}
-                  <div className="text-sm text-gray-700">Selected: <strong className="block">{file.name}</strong></div>
-                  <button type="button" onClick={() => { clear() }} className="text-sm text-red-500 hover:underline ml-auto">Remove</button>
+                  {fileThumbnail ? (
+                    <img src={fileThumbnail} alt={file.name} className="h-14 w-20 rounded-md border border-slate-200 object-cover" />
+                  ) : (
+                    <div className="flex h-14 w-20 items-center justify-center rounded-md bg-slate-100 text-center text-[11px] text-slate-500">Generating thumbnail…</div>
+                  )}
+                  </div>
+                  <div className="min-w-0 text-sm text-slate-500">
+                    {isUploading ? (
+                      <span className="flex items-center gap-1.5 text-primary-600"><UploadIcon className="h-4 w-4 animate-bounce" />Uploading…</span>
+                    ) : 'Selected:'}
+                    <span className="block truncate font-medium text-slate-900">{file.name}</span>
+                  </div>
+                  {!isUploading && <Button variant="outline" type="button" onClick={() => { clear() }} className="ml-auto hover:!bg-red-50 hover:!text-red-600">Remove</Button>}
+                  {isUploading && (
+                    <div className="absolute inset-x-0 bottom-0 h-1.5 overflow-hidden bg-primary-50">
+                      <div className="h-full w-1/3 animate-[upload-slide_1.2s_ease-in-out_infinite] bg-primary-500" />
+                    </div>
+                  )}
                 </div>
               )}
-            </>
+            </Field>
           ) : uploadMode === 'instagram' ? (
-            <>
-              {/* Instagram URL section */}
-              <label className="block text-sm font-medium">Instagram Reel URL</label>
-              <div className="mt-4">
-                <input
-                  type="text"
-                  value={instagramUrl}
-                  onChange={(e) => setInstagramUrl(e.target.value)}
-                  placeholder="https://www.instagram.com/reel/..."
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                />
-                <p className="text-sm text-gray-500 mt-2">
-                  Paste the Instagram reel URL here. We'll automatically download the highest quality version.
-                </p>
-              </div>
-            </>
+            <Field label="Instagram Reel URL" hint="Paste the Instagram reel URL here. We'll automatically download the highest quality version.">
+              <Input
+                type="text"
+                value={instagramUrl}
+                onChange={(e) => setInstagramUrl(e.target.value)}
+                placeholder="https://www.instagram.com/reel/..."
+                icon={<InstagramIcon />}
+              />
+            </Field>
           ) : (
-            <>
-              {/* Google Drive URL section */}
-              <label className="block text-sm font-medium">Google Drive Video Link</label>
-              <div className="mt-4">
-                <input
+            <div>
+              <Field label="Google Drive Video Link" hint='Make sure sharing is set to "Anyone with the link" so the download can be verified in the browser.'>
+                <Input
                   type="text"
                   value={driveUrl}
                   onChange={(e) => setDriveUrl(e.target.value)}
                   placeholder="https://drive.google.com/file/d/.../view"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                  icon={<DriveIcon />}
                 />
-                <p className="text-sm text-gray-500 mt-2">
-                  Make sure sharing is set to "Anyone with the link" so the download can be verified in the browser.
-                </p>
-              </div>
+              </Field>
               {driveJobId && (
-                <div className="mt-4 rounded-md border border-gray-200 p-3 text-sm text-gray-700">
-                  <div className="flex items-center justify-between">
+                <div className={`mt-4 rounded-xl border p-3 text-sm ${driveJobStatus === 'failed' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
+                  <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-medium">Import status: {driveJobStatus || 'pending'}</div>
-                      {driveJobStage && <div className="text-xs text-gray-500">Stage: {driveJobStage}</div>}
+                      <div className="font-medium text-slate-800">Import status: {driveJobStatus || 'pending'}</div>
+                      {driveJobStage && <div className="text-xs text-slate-500">Stage: {driveJobStage}</div>}
                     </div>
                     {driveJobStatus === 'failed' && (
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={retryDriveImport} className="bg-yellow-500 text-black px-3 py-1.5 rounded text-xs">Retry</button>
-                        <button type="button" onClick={retryDriveImport} className="border px-3 py-1.5 rounded text-xs">Resume</button>
+                        <Button type="button" onClick={retryDriveImport}>Retry</Button>
+                        <Button variant="outline" type="button" onClick={retryDriveImport}>Resume</Button>
                       </div>
                     )}
                   </div>
                   {driveJobError && <div className="mt-2 text-xs text-red-600">{driveJobError}</div>}
                   {driveJobBytes !== null && driveJobTotalBytes !== null && driveJobTotalBytes > 0 && (
-                    <div className="mt-2">
-                      <div className="w-full bg-gray-100 h-2 rounded">
-                        <div className="bg-indigo-600 h-2 rounded" style={{ width: `${Math.min(100, Math.round((driveJobBytes / driveJobTotalBytes) * 100))}%` }} />
+                    <div className="mt-3">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-full rounded-full bg-primary-500 transition-[width]" style={{ width: `${Math.min(100, Math.round((driveJobBytes / driveJobTotalBytes) * 100))}%` }} />
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">
+                      <div className="mt-1 text-xs text-slate-500">
                         {Math.round((driveJobBytes / (1024 * 1024)) * 10) / 10} MB / {Math.round((driveJobTotalBytes / (1024 * 1024)) * 10) / 10} MB
                       </div>
                     </div>
                   )}
                 </div>
               )}
-            </>
+            </div>
           )}
 
-              {/* Brand selection (required) */}
-              <label className="block text-sm font-medium mt-6">Brand name <span className="text-red-500">*</span></label>
-              <div ref={containerRef} className="mt-2 relative">
-                <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
-                  <svg className="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z" /></svg>
-                </span>
-                <input ref={brandInputRef} type="text" value={String((searchQuery ?? ''))} onChange={e => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch() } }} onFocus={() => { if (searchQuery && searchQuery.trim().length > 0) doSearch(); setKeepDropdownOpen(true); setTimeout(updateDropdownWidth, 0) }} onBlur={() => setTimeout(() => { if (!keepDropdownOpen) setSearchResults(null); setKeepDropdownOpen(false) }, 150)} className="w-full rounded-md border-gray-200 shadow-sm p-3 text-sm pl-10 focus:ring-2 focus:ring-indigo-200" placeholder="Brand name" />
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
+            <Field label="Brand name" required>
+              <div ref={containerRef} className="relative">
+                <Input ref={brandInputRef} type="text" icon={<SearchIcon />} value={String((searchQuery ?? ''))} onChange={e => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch() } }} onFocus={() => { if (searchQuery && searchQuery.trim().length > 0) doSearch(); setKeepDropdownOpen(true); setTimeout(updateDropdownWidth, 0) }} onBlur={() => setTimeout(() => { if (!keepDropdownOpen) setSearchResults(null); setKeepDropdownOpen(false) }, 150)} placeholder="Brand name" />
 
-                {searchResults !== null && (
-                  <div ref={dropdownRef} style={ dropdownWidth !== null ? { width: `${dropdownWidth}px`, left: dropdownLeft !== null ? `${dropdownLeft}px` : undefined } : undefined } className="absolute z-50 mt-1 left-0 bg-white border rounded shadow-sm max-h-64 overflow-auto">
+                {(searchResults !== null || searchLoading) && (
+                  <div ref={dropdownRef} style={ dropdownWidth !== null ? { width: `${dropdownWidth}px`, left: dropdownLeft !== null ? `${dropdownLeft}px` : undefined } : undefined } className="absolute left-0 z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
                     {searchLoading ? (
-                      <div className="p-3 text-sm text-gray-500 flex items-center gap-2"><span className="inline-flex items-center"><svg className="h-4 w-4 animate-spin text-gray-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg></span> Searching…</div>
-                    ) : searchResults.length > 0 ? (
-                      searchResults.map(r => (
-                        <div key={r.page_id} className={`p-2 flex items-center gap-3 cursor-pointer hover:bg-gray-50 ${pageId === r.page_id ? 'bg-indigo-50' : ''}`} onMouseDown={(ev) => ev.preventDefault()} onClick={() => { setPageId(r.page_id); setSelectedBrand(r); setSearchResults(null); setKeepDropdownOpen(false); brandInputRef.current?.blur(); }}>
-                          <img src={r.image_uri} alt={r.name} className="w-10 h-10 rounded object-cover" />
-                          <div className="flex-1">
-                            <div className="text-sm font-medium">{r.name}</div>
-                            <div className="text-xs text-gray-500">{r.ig_username ? `@${r.ig_username}` : ''}</div>
+                      <div role="status" aria-label="Searching brands">
+                        {[0, 1, 2, 3].map(i => (
+                          <div key={i} className="flex items-center gap-3 p-2 animate-pulse">
+                            <div className="h-9 w-9 rounded-md bg-slate-200" />
+                            <div className="flex-1 space-y-1.5">
+                              <div className="h-3 w-1/3 rounded bg-slate-200" />
+                              <div className="h-2.5 w-1/4 rounded bg-slate-100" />
+                            </div>
+                            <div className="h-2.5 w-16 rounded bg-slate-100" />
                           </div>
-                          <div className="text-xs text-gray-500">{r.category}</div>
+                        ))}
+                      </div>
+                    ) : searchResults && searchResults.length > 0 ? (
+                      searchResults.map(r => (
+                        <div key={r.page_id} className={`flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-slate-50 ${pageId === r.page_id ? 'bg-primary-50' : ''}`} onMouseDown={(ev) => ev.preventDefault()} onClick={() => { setPageId(r.page_id); setSelectedBrand(r); setSearchResults(null); setKeepDropdownOpen(false); brandInputRef.current?.blur(); }}>
+                          <img src={r.image_uri} alt={r.name} className="h-9 w-9 rounded-md object-cover" />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium text-slate-900">{r.name}</div>
+                            <div className="text-xs text-slate-500">{r.ig_username ? `@${r.ig_username}` : ''}</div>
+                          </div>
+                          <div className="text-xs text-slate-500">{r.category}</div>
                         </div>
                       ))
                     ) : (
-                      <div className="p-3 text-sm text-gray-500">No brands found</div>
+                      <div className="p-3 text-sm text-slate-500">No brands found</div>
                     )}
                   </div>
                 )}
               </div>
-              {searchLoading && <div className="text-xs text-gray-500 mt-2 flex items-center gap-2"><Spinner className="h-4 w-4 text-gray-500" /> Searching…</div>}
               {selectedBrand && (
-                <div className="mt-2 flex items-center gap-3 text-sm">
-                  <img src={selectedBrand.image_uri} className="w-8 h-8 rounded object-cover" />
-                  <div>
-                    <div className="font-medium">{selectedBrand.name}</div>
-                    <div className="text-xs text-gray-500">{selectedBrand.ig_username ? `@${selectedBrand.ig_username}` : ''}</div>
+                <div className="mt-2 flex items-center gap-3 rounded-xl border border-slate-200 p-2 text-sm">
+                  <img src={selectedBrand.image_uri} alt="" className="h-8 w-8 rounded-md object-cover" />
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-slate-900">{selectedBrand.name}</div>
+                    <div className="text-xs text-slate-500">{selectedBrand.ig_username ? `@${selectedBrand.ig_username}` : ''}</div>
                   </div>
-                  <button type="button" onClick={() => { setSelectedBrand(null); setPageId('') }} className="text-sm text-red-500 ml-auto">Remove</button>
+                  <Button variant="outline" type="button" onClick={() => { setSelectedBrand(null); setPageId('') }} className="ml-auto hover:!bg-red-50 hover:!text-red-600">Remove</Button>
                 </div>
               )}
+            </Field>
 
-              {/* Days input: ad rights duration used for comparison */}
-              <div className="mt-3">
-                <label className="block text-sm font-medium">Ad rights duration (days)</label>
-                <div className="mt-2">
-                  <input
-                    type="number"
-                    min={1}
-                    value={days}
-                    onChange={(e) => setDays(parseInt(e.target.value || '0', 10))}
-                    className="w-28 rounded-md border-gray-200 shadow-sm p-2 text-sm"
-                    aria-label="Ad rights duration in days"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-3 bg-gray-100 border border-gray-200 rounded-md p-3 text-sm text-gray-700 flex items-center gap-2">
-                <svg className="h-4 w-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" /></svg>
-                <div>Adding a brand improves detection accuracy.</div>
-              </div>
-
-          {error && (
-            <div className="mt-3 text-sm text-red-600">Error: {error}</div>
-          )}
-
-
-          <div className="mt-6 flex items-center gap-4">
-            <button
-              type="submit"
-              disabled={loading || !pageId || (uploadMode === 'file' ? !file : uploadMode === 'instagram' ? !instagramUrl : !driveUrl)}
-              className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-8 py-3 rounded-full font-semibold text-lg"
-            >
-              {loading ? (
-                <div className="flex items-center gap-2">
-                  <Spinner className="h-4 w-4 text-white" /> {uploadMode === 'instagram' ? 'Downloading...' : uploadMode === 'drive' ? 'Downloading...' : 'Uploading…'}
-                </div>
-              ) : 'Upload & Scan Ads'}
-            </button>
-            <button type="button" onClick={() => { setFile(null); setInstagramUrl(''); setDriveUrl(''); setResults(null); setImageItems(null); setAdInfos(null); setActiveAdId(null); setError(null); setPageId(''); setSelectedBrand(null); setSearchQuery(''); setSearchResults(null); if (fileInputRef.current) fileInputRef.current.value = '' }} className="border border-gray-200 px-6 py-3 rounded-full text-sm">Reset</button>
+            <Field label="Ad rights duration (days)">
+              <Input
+                type="number"
+                min={1}
+                value={days}
+                onChange={(e) => setDays(parseInt(e.target.value || '0', 10))}
+                aria-label="Ad rights duration in days"
+              />
+            </Field>
           </div>
-          {statusMessage && (
-            <div className="mt-3 text-sm text-gray-600" role="status" aria-live="polite">{statusMessage}</div>
-          )}
-        </form>
 
+          <Alert>Adding a brand improves detection accuracy.</Alert>
+
+          {error && <Alert tone="error">Error: {error}</Alert>}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-4 sm:px-6">
+            {statusMessage && (
+              <div className="mr-auto text-sm text-slate-500" role="status" aria-live="polite">{statusMessage}</div>
+            )}
+            <Button variant="outline" type="button" onClick={resetForm}>Reset</Button>
+            <Button
+              type="submit"
+              loading={loading}
+              disabled={loading || !pageId || (uploadMode === 'file' ? !file : uploadMode === 'instagram' ? !instagramUrl : !driveUrl)}
+            >
+              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : uploadMode === 'drive' ? 'Downloading...' : 'Uploading…') : 'Upload & Scan Ads'}
+            </Button>
+          </div>
+        </form>
         {results && results.length > 0 && (
-          <section className="mt-6">
-            <h3 className="text-sm font-medium">Results (Preview Images)</h3>
+          <section className="border-t border-slate-200 p-5 sm:p-6">
+            <h3 className="text-sm font-semibold text-slate-900">Results (Preview Images)</h3>
             {imageLoading && <div className="text-sm text-gray-500 mt-2 flex items-center gap-2"><Spinner className="h-4 w-4 text-gray-500" /> Loading preview images…</div>}
             {imageItems && imageItems.length > 0 ? (
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {imageItems.map((it, i) => (
                   <div key={`${it.id}-${i}`} className="relative">
                     <button onClick={() => fetchAndOpenAd(it.id)} className="p-0 m-0 border-0 bg-transparent w-full">
-                      <img src={it.src} alt={`Ad preview ${i + 1}`} className="w-full h-48 object-cover rounded-md shadow-sm cursor-pointer" />
+                      <img src={it.src} alt={`Ad preview ${i + 1}`} className="h-48 w-full cursor-pointer rounded-xl border border-slate-200 object-cover transition-opacity hover:opacity-90" />
                     </button>
 
                     {fetchingAdId === it.id ? (
-                      <div className="absolute inset-0 bg-black bg-opacity-30 rounded-md flex items-center justify-center">
+                      <div className="absolute inset-0 bg-black/30 rounded-xl flex items-center justify-center">
                         <Spinner className="h-6 w-6 text-white" />
                       </div>
                     ) : null}
@@ -1108,7 +1079,7 @@ export default function VideoQuery(): React.ReactElement {
                     <button
                       onClick={() => toggleTrackAd(it.id, adInfos?.[it.id] ?? null)}
                       disabled={!!trackedLoading[it.id]}
-                      className={`absolute top-2 right-2 text-xs px-2 py-1 rounded ${trackedAds[it.id] ? 'bg-indigo-700 text-white' : 'bg-white text-gray-700 border'} ${trackedLoading[it.id] ? 'opacity-80 cursor-wait' : ''}`}>
+                      className={`absolute top-2 right-2 rounded-full px-2.5 py-1 text-xs font-medium shadow-sm ${trackedAds[it.id] ? 'bg-primary-600 text-white' : 'bg-white/95 text-slate-700 border border-slate-200'} ${trackedLoading[it.id] ? 'opacity-80 cursor-wait' : ''}`}>
                       {trackedLoading[it.id] ? (
                         <span className="inline-flex items-center gap-1">
                           <Spinner className={`${trackedAds[it.id] ? 'h-3 w-3 text-white' : 'h-3 w-3 text-gray-700'}`} />

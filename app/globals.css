@@ -4,6 +4,45 @@
 @tailwind components;
 @tailwind utilities;
 
-/* No additional custom CSS: Tailwind handles the layout */
+/* Reelax glass (ported from reelax-brand-v2 globals.css `glass-edge` + tokens):
+   translucent white fill, -45deg sheen, and a lit 1px white rim that fades
+   on the top-right / bottom-left ends. Use with a bg-white/30..80 fill. */
+@layer utilities {
+  .glass-edge:not(.absolute):not(.fixed):not(.sticky) { position: relative; }
+  .glass-sheen { background-image: linear-gradient(135deg, rgb(0 0 0 / 0.03), rgb(255 255 255 / 0) 45%, rgb(255 255 255 / 0.24)); }
+  .glass-edge::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0.25px 0.85px rgb(255 255 255 / 1);
+    --glass-light: white 0deg 2deg, rgb(255 255 255 / 0.8) 3deg, rgb(255 255 255 / 0.5) 4.25deg, rgb(255 255 255 / 0.22) 5.5deg, rgb(255 255 255 / 0.06) 7deg, transparent 9deg 81deg, rgb(255 255 255 / 0.06) 83deg, rgb(255 255 255 / 0.22) 84.5deg, rgb(255 255 255 / 0.5) 85.75deg, rgb(255 255 255 / 0.8) 87deg, white 88deg 90deg;
+    mask:
+      conic-gradient(from 180deg at 100% 0%, var(--glass-light)) right top / calc(50% + 1px) calc(50% + 1px) no-repeat,
+      conic-gradient(from 0deg at 0% 100%, var(--glass-light)) left bottom / calc(50% + 1px) calc(50% + 1px) no-repeat,
+      linear-gradient(white, white) left top / calc(50% + 1px) calc(50% + 1px) no-repeat,
+      linear-gradient(white, white) right bottom / calc(50% + 1px) calc(50% + 1px) no-repeat;
+    pointer-events: none;
+  }
+  .shadow-glass { box-shadow: 0 8px 24px rgb(32 48 74 / 0.07); }
+  .shadow-glass-xs { box-shadow: 0 0 2px rgb(0 0 0 / 0.15); }
+  .shadow-button-inset { box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.25); }
+  /* brand-v2 --elevation-concave-glass: dark recess top-left, lit lip bottom-right */
+  /* Softened for white cards: a faint top-left recess, a lit bottom-right lip, and a hairline edge */
+  .shadow-concave { box-shadow: inset 1px 1px 3px rgb(15 23 42 / 0.07), inset -1px -1px 2px rgb(255 255 255 / 0.9), 0 0 0 1px rgb(15 23 42 / 0.05); }
+  .shadow-pressed { box-shadow: inset 2px 2px 6px rgb(0 0 0 / 0.08), inset -3px -3px 7px rgb(255 255 255 / 1); }
+}
 
 
+
+/* Toast enter/exit (components/ui/Toast.tsx) */
+@keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+.animate-toast-in { animation: toast-in 200ms ease-out both; }
+.animate-toast-out { animation: toast-out 200ms ease-in both; }
+@media (prefers-reduced-motion: reduce) { .animate-toast-in, .animate-toast-out { animation: none; } }
+
+@keyframes upload-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

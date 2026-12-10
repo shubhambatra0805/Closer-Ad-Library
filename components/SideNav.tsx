@@ -2,64 +2,40 @@
 import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import AuthButton from './AuthButton'
+import { ListIcon, SearchIcon, VideoIcon } from './ui/Icons'
+
+const navItems = [
+  { href: '/', label: 'Track New Video', Icon: VideoIcon },
+  { href: '/tracker', label: 'All Videos', Icon: ListIcon },
+  { href: '/adcode-check', label: 'Ad Code Checker', Icon: SearchIcon },
+]
 
 export default function SideNav(): React.ReactElement {
   const pathname = usePathname()
-
-  const navItems = [
-    { href: '/', label: 'Track New Video', icon: '🎥' },
-    { href: '/tracker', label: 'All Videos', icon: '📌' },
-    { href: '/adcode-check', label: 'Ad Code Checker', icon: '🔑' },
-  ]
+  const isActive = (href: string) => href === '/' ? pathname === '/' : pathname?.startsWith(href)
+  const cls = (active: boolean) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${active ? 'bg-primary-50 text-primary-600' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-64 bg-white border-r min-h-screen flex-col">
-        <div className="p-6">
-          <h2 className="text-lg font-bold text-gray-800">Menu</h2>
-        </div>
-        <nav className="flex-1 px-3">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg mb-2 transition-colors ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                    : 'text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-xl">{item.icon}</span>
-                <span>{item.label}</span>
-              </Link>
-            )
-          })}
+      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
+        <div className="flex h-14 items-center gap-2 px-5 font-semibold tracking-tight"><span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-500 text-sm text-white">C</span>Closer Ad Library</div>
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3" aria-label="Main">
+          <div className="px-3 pb-2 pt-1 text-xs font-medium uppercase tracking-wide text-slate-400">Menu</div>
+          {navItems.map(({ href, label, Icon }) => (
+            <Link key={href} href={href} className={cls(!!isActive(href))} aria-current={isActive(href) ? 'page' : undefined}>
+              <Icon className="h-4 w-4" />{label}
+            </Link>
+          ))}
         </nav>
+        <div className="border-t border-slate-200 p-3"><AuthButton /></div>
       </aside>
-
-      {/* Mobile top nav */}
-      <div className="md:hidden bg-white border-b">
-        <nav className="flex px-2 sm:px-4 py-2 overflow-x-auto">
-          {navItems.map(item => {
-            const isActive = pathname === item.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-2 px-3 py-2 rounded-md mr-2 whitespace-nowrap ${
-                  isActive ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-gray-700 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-lg">{item.icon}</span>
-                <span className="text-sm">{item.label}</span>
-              </Link>
-            )
-          })}
-        </nav>
-      </div>
+      <nav className="md:hidden flex items-center gap-1 border-b border-slate-200 bg-white px-3 py-2" aria-label="Main">
+        {navItems.map(({ href, label, Icon }) => (
+          <Link key={href} href={href} className={cls(!!isActive(href))}><Icon className="h-4 w-4" />{label}</Link>
+        ))}
+        <div className="ml-auto"><AuthButton compact /></div>
+      </nav>
     </>
   )
 }
