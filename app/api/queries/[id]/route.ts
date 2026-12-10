@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUidFromAuthHeader } from '../../../../lib/firebaseAdmin'
+import { autoTrackConfirmed } from '../../../../lib/autoTrack'
 
 let firestore: import('@google-cloud/firestore').Firestore | null = null
 
@@ -67,6 +68,8 @@ export async function GET(
     if (queryData?.uid !== uid) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
     }
+
+    try { await autoTrackConfirmed(queryRef, queryData, req.nextUrl.origin, req.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', queryId, e) }
 
     // Get tracked ads from subcollection
     const trackedAdsSnapshot = await queryRef.collection('tracked_ads').get()

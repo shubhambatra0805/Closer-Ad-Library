@@ -96,15 +96,17 @@ export default function QueryDetailPage(): React.ReactElement {
       // Extract tracked ads and metadata
       const trackedAds = query.tracked_ads ?? []
       // Filter out placeholder/empty tracked ads that have no adInfo, preview, or liveAdInfo
-      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo))
-
+      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo || ad.adUrl))
+      
+      // A confirmed match has the same frames as the uploaded video, so its thumbnail works as a preview without RapidAPI.
+      const queryThumb = query.response?.thumbnail_url || query.thumbnail_url || null
       const queryAds: TrackerAd[] = realAds.map((ad: any) => ({
         id: ad.adId || ad.id,
-        url: ad.url ?? null,
+        url: ad.url ?? ad.adUrl ?? null,
         days: query.days ?? null,
         addedAt: ad.addedAt ?? null,
         adInfo: ad.adInfo ?? null,
-        preview: ad.preview ?? null,
+        preview: ad.preview ?? (ad.autoTracked ? queryThumb : null),
         queryId: query.queryId,
         pageId: query.page_id ?? null,
         liveAdInfo: ad.liveAdInfo ?? null,
@@ -383,7 +385,7 @@ export default function QueryDetailPage(): React.ReactElement {
           </div>
           <AdRowHeader />
           {rows.map(({ ad, pageName, pagePic, start, isActive }) => (
-            <AdRow key={ad.id} url={ad.url} preview={ad.preview} pageName={pageName} pagePic={pagePic} startDate={start} isActive={isActive}>
+            <AdRow key={ad.id} url={ad.url} preview={ad.preview} pageName={pageName || (ad.pageId ? `Page ${ad.pageId}` : '')} pagePic={pagePic} startDate={start} isActive={isActive}>
               {process.env.NODE_ENV === 'development' && (
                 <details className={`mt-3 ${devDetailsClass}`}>
                   <summary className={devSummaryClass}>🔍 DEV: Raw Ad Data</summary>

@@ -3,11 +3,12 @@ import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AuthButton from './AuthButton'
-import { ListIcon, VideoIcon } from './ui/Icons'
+import { ListIcon, SearchIcon, VideoIcon } from './ui/Icons'
 
 const navItems = [
   { href: '/', label: 'Track New Video', Icon: VideoIcon },
   { href: '/tracker', label: 'All Videos', Icon: ListIcon },
+  { href: '/adcode-check', label: 'Ad Code Checker', Icon: SearchIcon },
 ]
 
 export default function SideNav(): React.ReactElement {
