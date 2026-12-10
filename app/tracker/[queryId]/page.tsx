@@ -1,7 +1,18 @@
 "use client"
 import React, { useState, useEffect } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import Spinner from '../../../components/Spinner'
+import Button from '../../../components/ui/Button'
+import Badge from '../../../components/ui/Badge'
+import Card from '../../../components/ui/Card'
+import Skeleton from '../../../components/ui/Skeleton'
+import EmptyState from '../../../components/ui/EmptyState'
+import PageHeader, { BackLink } from '../../../components/ui/PageHeader'
+import StatStrip, { StatCell } from '../../../components/ui/StatStrip'
+import CopyableId from '../../../components/ui/CopyableId'
+import SafeImage from '../../../components/ui/SafeImage'
+import AdRow, { AdRowHeader } from '../../../components/ui/AdRow'
+import { RefreshIcon, VideoIcon } from '../../../components/ui/Icons'
+import { useToast } from '../../../components/ui/Toast'
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24
 
@@ -42,9 +53,10 @@ type TrackerAd = {
 
 export default function QueryDetailPage(): React.ReactElement {
   const router = useRouter()
+  const toast = useToast()
   const params = useParams()
   const queryId = decodeURIComponent(params.queryId as string)
-  
+
   const [ads, setAds] = useState<TrackerAd[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -61,31 +73,31 @@ export default function QueryDetailPage(): React.ReactElement {
     loadAds()
   }, [queryId])
 
-  const loadAds = async () => {
+  const loadAds = async (): Promise<boolean> => {
     setLoading(true)
     setError(null)
     try {
       const tokenModule = await import('../../../lib/firebaseClient')
       const token = await tokenModule.getIdToken()
       const headers: Record<string,string> = token ? { Authorization: `Bearer ${token}` } : {}
-      
+
       // Fetch specific query from new API
       const res = await fetch(`/api/queries/${encodeURIComponent(queryId)}`, { headers })
       if (!res.ok) throw new Error(await res.text())
       const query = await res.json()
-      
+
       // DEV ONLY: Show raw JSON response
       if (process.env.NODE_ENV === 'development') {
         console.log('[DEV] Raw query response:', JSON.stringify(query, null, 2))
         // Store raw response in state for rendering
         ;(window as any).__devQueryResponse = query
       }
-      
+
       // Extract tracked ads and metadata
       const trackedAds = query.tracked_ads ?? []
       // Filter out placeholder/empty tracked ads that have no adInfo, preview, or liveAdInfo
       const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo))
-      
+
       const queryAds: TrackerAd[] = realAds.map((ad: any) => ({
         id: ad.adId || ad.id,
         url: ad.url ?? null,
@@ -98,11 +110,11 @@ export default function QueryDetailPage(): React.ReactElement {
         liveAdInfo: ad.liveAdInfo ?? null,
         lastFetched: ad.lastFetched ?? null
       }))
-      
+
       // Extract phashes from query response
       // First try top-level phashes, then try extracting from first result's ref_phashes
       let queryPhashes = query.response?.phashes || query.response?.query_phashes || null
-      
+
       if (!queryPhashes && query.response?.results?.length > 0) {
         // Extract ref_phashes from the first result as fallback
         const firstResult = query.response.results[0]
@@ -111,7 +123,7 @@ export default function QueryDetailPage(): React.ReactElement {
           console.log('[QueryDetail] Extracted phashes from first result:', queryPhashes)
         }
       }
-      
+
       setAds(queryAds)
       setPhashes(queryPhashes)
       setDays(query.days ?? null)
@@ -133,9 +145,11 @@ export default function QueryDetailPage(): React.ReactElement {
       console.log('[QueryDetail] Days:', query.days)
       console.log('[QueryDetail] PageId:', query.page_id)
       console.log('[QueryDetail] Full response object:', JSON.stringify(query.response, null, 2))
+      return true
     } catch (e: any) {
       console.error('Failed to load ads', e)
       setError(String(e?.message ?? e))
+      return false
     } finally {
       setLoading(false)
     }
@@ -143,15 +157,15 @@ export default function QueryDetailPage(): React.ReactElement {
 
   const handleRefresh = async () => {
     if (!phashes) {
-      alert('Cannot refresh: No phashes found for this query.')
+      toast({ tone: 'error', title: "Couldn't refresh video", message: 'No face data found for this video.' })
       return
     }
-    
+
     setRefreshing(true)
     try {
       const tokenModule = await import('../../../lib/firebaseClient')
       const token = await tokenModule.getIdToken()
-      
+
       // Use phashes to query for new matches
       const queryRes = await fetch('/api/query-phashes', {
         method: 'POST',
@@ -159,14 +173,14 @@ export default function QueryDetailPage(): React.ReactElement {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ 
-          phashes, 
-          pageId, 
+        body: JSON.stringify({
+          phashes,
+          pageId,
           days,
           last_refreshed: lastRefreshed // Pass to GCP for filtering
         })
       })
-      
+
       if (!queryRes.ok) {
         let errorMessage = 'Refresh failed. Please try again.'
         try {
@@ -177,9 +191,9 @@ export default function QueryDetailPage(): React.ReactElement {
           } catch {
             errorData = { detail: errorText }
           }
-          
+
           const detail = errorData?.detail || errorData?.message || errorText || ''
-          
+
           // Map specific error cases to user-friendly messages
           if (detail.includes('Failed to generate') && detail.includes('phashes')) {
             errorMessage = 'No faces found in video. Please upload a video with visible faces.'
@@ -201,26 +215,26 @@ export default function QueryDetailPage(): React.ReactElement {
         }
         throw new Error(errorMessage)
       }
-      
+
       const raw = await queryRes.json()
       const { normalizeCloudRunResults } = await import('../../../lib/normalizeCloudRun')
       const normalized = normalizeCloudRunResults(raw)
       const filtered = normalized.filter(r => typeof r.total_distance === 'number' && r.total_distance === 0)
-      
+
       console.log('[QueryDetail] Found', filtered.length, 'new matches')
-      
+
       // Update last_refreshed timestamp in query document
       const headers: Record<string,string> = {
         'content-type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       }
-      
+
       await fetch(`/api/queries/${encodeURIComponent(queryId)}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({ update_refresh_time: true })
       })
-      
+
       // Track new ads (will not duplicate existing ones due to .set() in track route)
       await Promise.all(filtered.map(async (r) => {
         try {
@@ -228,15 +242,15 @@ export default function QueryDetailPage(): React.ReactElement {
           const adResp = await fetch(`/api/ad/${encodeURIComponent(r.id)}`)
           let adInfo = null
           let preview = null
-          
+
           if (adResp.ok) {
             const adJson = await adResp.json()
             adInfo = adJson?.adInfo ?? null
-            preview = adInfo?.snapshot?.videos?.[0]?.video_preview_image_url ?? 
-                     (Array.isArray(adInfo?.snapshot?.videos) ? 
+            preview = adInfo?.snapshot?.videos?.[0]?.video_preview_image_url ??
+                     (Array.isArray(adInfo?.snapshot?.videos) ?
                       adInfo.snapshot.videos.find((v:any) => v.video_preview_image_url)?.video_preview_image_url : null)
           }
-          
+
           await fetch(`/api/queries/${encodeURIComponent(queryId)}/track`, {
             method: 'POST',
             headers,
@@ -251,271 +265,142 @@ export default function QueryDetailPage(): React.ReactElement {
           console.warn('[QueryDetail] Failed to track ad:', r.id, err)
         }
       }))
-      
+
       // Reload ads
-      await loadAds()
-      
+      const reloaded = await loadAds()
+      toast(reloaded
+        ? { tone: 'success', title: 'Video refreshed', message: filtered.length ? `Found ${filtered.length} matching ad${filtered.length === 1 ? '' : 's'}.` : 'No new ads found.' }
+        : { tone: 'warning', title: 'Video refreshed', message: "New results were saved but the list couldn't reload. Refresh the page." })
+
     } catch (err: any) {
       console.error('[QueryDetail] Refresh failed:', err)
-      alert('Refresh failed: ' + (err?.message || 'Unknown error'))
+      toast({ tone: 'error', title: "Couldn't refresh video", message: err?.message || 'Please try again.' })
     } finally {
       setRefreshing(false)
     }
   }
 
+  const backLink = <BackLink onClick={() => router.push('/tracker')}>Back to all videos</BackLink>
+
   if (loading) {
     return (
-      <div className="max-w-3xl sm:max-w-5xl mx-auto p-4">
-        <div className="flex items-center gap-2"><Spinner className="h-4 w-4 text-gray-500" /> Loading...</div>
+      <div className="mx-auto max-w-6xl" aria-busy="true" aria-label="Loading">
+        {backLink}
+        <div className="mb-6 flex items-center gap-4">
+          <Skeleton className="h-12 w-12 rounded-full" />
+          <div><Skeleton className="mb-2 h-7 w-48" /><Skeleton className="h-4 w-72" /></div>
+        </div>
+        <Skeleton className="mb-6 h-32 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="max-w-6xl mx-auto p-4">
-        <div className="text-red-600">{error}</div>
+      <div className="mx-auto max-w-6xl">
+        {backLink}
+        <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
       </div>
     )
   }
 
+  const devDetailsClass = 'rounded-xl bg-slate-50 shadow-concave p-3 text-xs'
+  const devSummaryClass = 'cursor-pointer font-semibold text-slate-500 hover:text-slate-900'
+  const devPreClass = 'mt-2 max-h-48 overflow-auto rounded-lg bg-white p-2 text-xs ring-1 ring-slate-200'
+  const devResponse = process.env.NODE_ENV === 'development' ? (window as any).__devQueryResponse : null
+
+  const rows = ads.map(ad => {
+    // Use liveAdInfo if available, otherwise use adInfo
+    const info = ad.liveAdInfo || ad.adInfo
+    return {
+      ad,
+      pageName: info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? '',
+      pagePic: info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? '',
+      start: getAdStartDate(info),
+      isActive: info?.isActive === true,
+    }
+  })
+  const brand = rows.find(r => r.pageName)
+  const activeCount = rows.filter(r => r.isActive).length
+  const exceeded = queryRightsRemaining !== null && queryRightsRemaining < 0
+  const rightsProgress = queryRightsRemaining === null || !days ? null : exceeded ? 100 : (queryRightsRemaining / days) * 100
+
   return (
-    <div className="max-w-6xl mx-auto p-4">
-      {/* DEV ONLY: Show raw JSON response */}
-      {process.env.NODE_ENV === 'development' && (window as any).__devQueryResponse && (
-        <details className="mb-6 bg-gray-50 border border-gray-300 rounded p-4">
-          <summary className="cursor-pointer font-semibold text-gray-700 hover:text-gray-900">
-            🔍 DEV: Raw JSON Response
-          </summary>
-          <pre className="mt-4 text-xs bg-white p-4 rounded border border-gray-200 overflow-x-auto max-h-96 overflow-y-auto">
-            {JSON.stringify((window as any).__devQueryResponse, null, 2)}
-          </pre>
-        </details>
-      )}
-      
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <button onClick={() => router.push('/tracker')} className="text-indigo-600 hover:underline mb-2">&larr; Back to All Videos</button>
-          <h1 className="text-xl font-semibold">Query Details</h1>
-          <div className="text-sm text-gray-600">
-            Query ID: {queryId.slice(0, 16)}... {pageId && `• Page: ${pageId}`}
-          </div>
-        </div>
-        <div className="flex items-center gap-4">
-          <button
+    <div className="mx-auto max-w-6xl">
+      {backLink}
+
+      <PageHeader
+        avatar={
+          <SafeImage
+            src={brand?.pagePic}
+            alt=""
+            className="h-12 w-12 flex-shrink-0 rounded-full object-cover ring-2 ring-white shadow-glass-xs"
+            fallback={<div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-slate-50 shadow-concave text-lg font-semibold text-primary-600">{brand ? brand.pageName.charAt(0).toUpperCase() : <VideoIcon className="h-5 w-5" />}</div>}
+          />
+        }
+        title={brand?.pageName || 'Query details'}
+        meta={<>
+          {pageId && <CopyableId label="Page" value={pageId} />}
+          <CopyableId label="Query" value={queryId} display={`${queryId.slice(0, 16)}…`} />
+        </>}
+        actions={
+          <Button
             onClick={handleRefresh}
-            disabled={refreshing || !phashes}
-            className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-2"
+            disabled={!phashes}
+            loading={refreshing}
             title={!phashes ? 'Phashes not found - cannot refresh' : 'Refresh to find new matches'}
           >
-            {refreshing ? (
-              <>
-                <Spinner className="h-4 w-4 text-white" />
-                Refreshing...
-              </>
-            ) : !phashes ? (
-              <>
-                🔄 Refresh unavailable
-              </>
-            ) : (
-              <>
-                🔄 Refresh
-              </>
-            )}
-          </button>
-          <div className="text-sm text-gray-600">
-            {ads.length} {ads.length === 1 ? 'ad' : 'ads'} tracked
-          </div>
-        </div>
-      </div>
+            {!refreshing && <RefreshIcon />}
+            {refreshing ? 'Refreshing...' : !phashes ? 'Refresh unavailable' : 'Refresh'}
+          </Button>
+        }
+      />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-        <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-indigo-700">Rights Days</div>
-          <div className="mt-1 text-2xl font-semibold text-indigo-950">{days ?? '—'}</div>
-          <div className="mt-1 text-xs text-indigo-700">One query-level value shared across all ads</div>
-        </div>
-        {/*
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-gray-600">Countdown Start</div>
-          <div className="mt-1 text-base font-semibold text-gray-900">
-            {oldestAdStart ? oldestAdStart.toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'short',
-              day: 'numeric'
-            }) : '—'}
-          </div>
-          <div className="mt-1 text-xs text-gray-500">Calculated from the earliest ad start date</div>
-        </div>
-        */}
-        <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
-          <div className="text-xs font-medium uppercase tracking-wide text-gray-600">Rights Remaining</div>
-          <div className="mt-2">
-            {queryRightsRemaining !== null ? (
-              <span className={`inline-block px-2.5 py-1 rounded text-sm font-semibold ${
-                queryRightsRemaining >= 0
-                  ? 'bg-green-100 text-green-800'
-                  : 'bg-red-100 text-red-800'
-              }`}>
-                {queryRightsRemaining >= 0
-                  ? `${queryRightsRemaining}d remaining`
-                  : `Exceeded ${Math.abs(queryRightsRemaining)}d`}
-              </span>
-            ) : (
-              <span className="text-sm text-gray-500">—</span>
-            )}
-          </div>
-          <div className="mt-1 text-xs text-gray-500">This is shown once for the whole query</div>
-        </div>
-      </div>
+      <StatStrip>
+        <StatCell label="Rights days" value={days ?? '—'} hint="Shared across all ads in this query" />
+        <StatCell
+          label="Rights remaining"
+          value={queryRightsRemaining === null ? '—' : `${Math.abs(queryRightsRemaining)}d`}
+          tone={queryRightsRemaining === null ? 'default' : exceeded ? 'danger' : 'success'}
+          progress={rightsProgress}
+          hint={queryRightsRemaining === null ? 'Starts from the earliest ad' : exceeded ? `Exceeded ${Math.abs(queryRightsRemaining)}d` : `${queryRightsRemaining}d remaining`}
+        />
+        <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${ads.length - activeCount} inactive`} />
+      </StatStrip>
 
       {ads.length === 0 ? (
-        <div className="bg-white rounded-lg shadow p-8 text-center">
-          <div className="text-gray-400 text-5xl mb-4">📭</div>
-          <h3 className="text-lg font-semibold text-gray-800 mb-2">No ads found yet</h3>
-          <p className="text-indigo-600 font-medium">
-            Come back later and click the Refresh button to check for new matches!
-          </p>
-          {process.env.NODE_ENV === 'development' && (window as any).__devQueryResponse && (
-            <details className="mt-6 text-left">
-              <summary className="cursor-pointer text-gray-600 hover:text-gray-900 font-semibold text-sm">🔍 DEV: Raw Query Response</summary>
-              <pre className="mt-3 text-xs bg-gray-50 p-3 rounded border overflow-x-auto max-h-64 overflow-y-auto text-left">{JSON.stringify((window as any).__devQueryResponse, null, 2)}</pre>
-            </details>
-          )}
-        </div>
+        <EmptyState
+          icon={<VideoIcon className="h-6 w-6" />}
+          title="No ads found yet"
+          description="Come back later and click the Refresh button to check for new matches!"
+        />
       ) : (
-        <div className="bg-white rounded-lg shadow">
-          {/* Desktop table */}
-          <div className="hidden sm:block overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead>
-              <tr className="border-b bg-gray-50">
-                <th className="p-3 text-left font-medium">Preview</th>
-                <th className="p-3 text-left font-medium">Page</th>
-                <th className="p-3 text-left font-medium">Start Date</th>
-                <th className="p-3 text-left font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ads.map(ad => {
-                // Use liveAdInfo if available, otherwise use adInfo
-                const info = ad.liveAdInfo || ad.adInfo
-                const pageName = info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? ''
-                const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? ''
-                const start = getAdStartDate(info)
-
-                // Check isActive boolean key
-                const isActive = info?.isActive === true
-
-                return (
-                  <React.Fragment key={ad.id}>
-                    <tr className="border-b hover:bg-gray-50">
-                      <td className="p-3">
-                        <div className="w-24 h-16 overflow-hidden rounded bg-gray-100">
-                          {ad.preview ? (
-                          ad.url ? (
-                            <a href={ad.url} target="_blank" rel="noopener noreferrer" className="block w-full h-full">
-                              <img src={ad.preview} alt="preview" className="w-full h-full object-cover" />
-                            </a>
-                          ) : (
-                            <img src={ad.preview} alt="preview" className="w-full h-full object-cover" />
-                          )
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-xs text-gray-500">No preview</div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          {pagePic ? (
-                            <img src={pagePic} alt={pageName} className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-gray-100" />
-                          )}
-                        {ad.url ? (
-                          <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm text-gray-800 hover:underline">{pageName || '—'}</a>
-                        ) : (
-                          <div className="text-sm text-gray-800">{pageName || '—'}</div>
-                        )}
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <div className="text-sm text-gray-700">
-                          {start ? start.toLocaleDateString('en-US', { 
-                            year: 'numeric', 
-                            month: 'short', 
-                            day: 'numeric' 
-                          }) : '—'}
-                      </div>
-                    </td>
-                    <td className="p-3">
-                      <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${
-                        isActive 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-gray-100 text-gray-600'
-                      }`}>
-                        {isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                  </tr>
-                  {process.env.NODE_ENV === 'development' && (
-                    <tr className="border-b bg-gray-50">
-                      <td colSpan={4} className="p-3">
-                        <details className="text-xs">
-                          <summary className="cursor-pointer text-gray-600 hover:text-gray-900 font-semibold">🔍 DEV: Raw Ad Data</summary>
-                          <pre className="mt-2 bg-white p-2 rounded border overflow-x-auto max-h-48 overflow-y-auto">{JSON.stringify(ad, null, 2)}</pre>
-                        </details>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile stacked list */}
-      <div className="sm:hidden space-y-3 mt-4">
-        {ads.map(ad => {
-          const info = ad.liveAdInfo || ad.adInfo
-          const pageName = info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? ''
-          const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? ''
-          const start = getAdStartDate(info)
-          const isActive = info?.isActive === true
-
-          return (
-            <div key={ad.id} className="bg-white rounded p-3 shadow-sm">
-              <div className="flex items-start gap-3">
-                <div className="w-24 h-12 overflow-hidden rounded bg-gray-100 flex-shrink-0">
-                  {ad.preview ? (ad.url ? <a href={ad.url} target="_blank" rel="noopener noreferrer" className="block w-full h-full"><img src={ad.preview} alt="preview" className="w-full h-full object-cover" /></a> : <img src={ad.preview} alt="preview" className="w-full h-full object-cover" />) : <div className="w-full h-full flex items-center justify-center text-xs text-gray-500">No preview</div>}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    {pagePic ? <img src={pagePic} alt={pageName} className="w-8 h-8 rounded-full object-cover" /> : <div className="w-8 h-8 rounded-full bg-gray-100" />}
-                    {ad.url ? (
-                      <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:underline">{pageName || '—'}</a>
-                    ) : (
-                      <div className="text-sm font-semibold">{pageName || '—'}</div>
-                    )}
-                  </div>
-                  <div className="mt-2 text-sm text-gray-700">
-                    <div><strong>Start:</strong> {start ? start.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</div>
-                    <div><strong>Status:</strong> <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{isActive ? 'Active' : 'Inactive'}</span></div>
-                  </div>
-                </div>
-              </div>
+        <Card>
+          <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-4">
+            <h2 className="text-sm font-semibold text-slate-900">Tracked ads</h2>
+            <Badge tone="brand">{ads.length} {ads.length === 1 ? 'ad' : 'ads'} tracked</Badge>
+          </div>
+          <AdRowHeader />
+          {rows.map(({ ad, pageName, pagePic, start, isActive }) => (
+            <AdRow key={ad.id} url={ad.url} preview={ad.preview} pageName={pageName} pagePic={pagePic} startDate={start} isActive={isActive}>
               {process.env.NODE_ENV === 'development' && (
-                <details className="mt-3 text-xs border-t pt-2">
-                  <summary className="cursor-pointer text-gray-600 hover:text-gray-900 font-semibold">🔍 DEV: Raw Ad Data</summary>
-                  <pre className="mt-2 bg-gray-50 p-2 rounded border overflow-x-auto max-h-48 overflow-y-auto">{JSON.stringify(ad, null, 2)}</pre>
+                <details className={`mt-3 ${devDetailsClass}`}>
+                  <summary className={devSummaryClass}>🔍 DEV: Raw Ad Data</summary>
+                  <pre className={devPreClass}>{JSON.stringify(ad, null, 2)}</pre>
                 </details>
               )}
-            </div>
-          )
-        })}
-      </div>
-        </div>
+            </AdRow>
+          ))}
+        </Card>
+      )}
+
+      {/* DEV ONLY: raw JSON response, kept out of the way at the bottom */}
+      {devResponse && (
+        <details className={`mt-6 ${devDetailsClass}`}>
+          <summary className={devSummaryClass}>🔍 DEV: Raw JSON Response</summary>
+          <pre className={`${devPreClass} !max-h-96`}>{JSON.stringify(devResponse, null, 2)}</pre>
+        </details>
       )}
     </div>
   )

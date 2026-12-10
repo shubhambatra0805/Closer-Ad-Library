@@ -1,7 +1,14 @@
 "use client"
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Spinner from './Spinner'
+import Button from './ui/Button'
+import Badge from './ui/Badge'
+import Card from './ui/Card'
+import Dialog from './ui/Dialog'
+import Skeleton from './ui/Skeleton'
+import EmptyState from './ui/EmptyState'
+import { useToast } from './ui/Toast'
+import { EditIcon, RefreshIcon, TrashIcon, VideoIcon, ClockIcon, InfoIcon, ArrowRightIcon } from './ui/Icons'
 
 type TrackerAd = {
   id: string
@@ -46,8 +53,9 @@ export default function TrackerAds(): React.ReactElement {
   const [editDays, setEditDays] = useState<number>(30)
   const [savingDays, setSavingDays] = useState(false)
   const router = useRouter()
+  const toast = useToast()
 
-  const loadData = async () => {
+  const loadData = async (): Promise<boolean> => {
     setLoading(true)
     setError(null)
     try {
@@ -104,9 +112,11 @@ export default function TrackerAds(): React.ReactElement {
       }))
       
       setQueries(groupsWithStats)
+      return true
     } catch (e: any) {
       console.error('Failed to load tracker ads', e)
       setError(String(e?.message ?? e))
+      return false
     } finally {
       setLoading(false)
     }
@@ -119,13 +129,17 @@ export default function TrackerAds(): React.ReactElement {
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await loadData()
+    const ok = await loadData()
     setRefreshing(false)
+    toast(ok
+      ? { tone: 'success', title: 'Videos refreshed', message: 'All tracked videos are up to date.' }
+      : { tone: 'error', title: "Couldn't refresh videos", message: 'Check your connection and try again.' })
   }
 
   const handleRefreshQuery = async (query: QueryGroup, e: React.MouseEvent) => {
     e.stopPropagation() // Prevent card click navigation
     setRefreshingQuery(query.queryId)
+    let failed = 0
     
     try {
       const tokenModule = await import('../lib/firebaseClient')
@@ -141,6 +155,7 @@ export default function TrackerAds(): React.ReactElement {
           const resp = await fetch(`/api/ad/${encodeURIComponent(ad.id)}`)
           if (!resp.ok) {
             console.warn('[TrackerAds] Failed to fetch live data for ad:', ad.id)
+            failed++
             return ad
           }
           const json = await resp.json()
@@ -148,15 +163,17 @@ export default function TrackerAds(): React.ReactElement {
           const preview = liveAdInfo ? (liveAdInfo?.snapshot?.videos?.[0]?.video_preview_image_url || (Array.isArray(liveAdInfo?.snapshot?.videos) ? liveAdInfo.snapshot.videos.find((v:any) => v.video_preview_image_url)?.video_preview_image_url : null)) : null
           
           // Update Firestore with live data using new API — send adInfo + preview so server can merge non-null fields
-          await fetch(`/api/queries/${encodeURIComponent(query.queryId)}/track`, {
+          const saveResp = await fetch(`/api/queries/${encodeURIComponent(query.queryId)}/track`, {
             method: 'PATCH',
             headers,
             body: JSON.stringify({ adId: ad.id, liveAdInfo, adInfo: liveAdInfo ?? undefined, preview: preview ?? undefined, isEmpty: false })
           })
+          if (!saveResp.ok) failed++
           
           return { ...ad, liveAdInfo }
         } catch (err) {
           console.error('[TrackerAds] Error fetching live data for ad:', ad.id, err)
+          failed++
           return ad
         }
       }))
@@ -173,8 +190,16 @@ export default function TrackerAds(): React.ReactElement {
         return q
       }) : null)
       
+      if (failed === 0) {
+        toast({ tone: 'success', title: 'Video refreshed', message: `${query.totalAds} ad${query.totalAds === 1 ? '' : 's'} updated with the latest data.` })
+      } else if (failed < query.ads.length) {
+        toast({ tone: 'warning', title: 'Video partly refreshed', message: `${failed} of ${query.ads.length} ads couldn't be updated. Try again.` })
+      } else {
+        toast({ tone: 'error', title: "Couldn't refresh video", message: 'None of the ads could be updated. Try again.' })
+      }
     } catch (err) {
       console.error('[TrackerAds] Error refreshing query:', err)
+      toast({ tone: 'error', title: "Couldn't refresh video", message: 'Check your connection and try again.' })
     } finally {
       setRefreshingQuery(null)
     }
@@ -205,10 +230,10 @@ export default function TrackerAds(): React.ReactElement {
       
       // Remove the query from the UI
       setQueries(prev => prev ? prev.filter(q => q.queryId !== query.queryId) : null)
-      
+      toast({ tone: 'success', title: 'Video deleted', message: 'The video and its tracked ads have been removed.' })
     } catch (err) {
       console.error('[TrackerAds] Error deleting query:', err)
-      alert('Failed to delete query. Please try again.')
+      toast({ tone: 'error', title: "Couldn't delete video", message: 'Please try again.' })
     } finally {
       setDeletingQuery(null)
     }
@@ -261,10 +286,10 @@ export default function TrackerAds(): React.ReactElement {
       }) : null)
       
       setEditingQuery(null)
-      
+      toast({ tone: 'success', title: 'Rights period updated', message: `Usage rights set to ${editDays} day${editDays === 1 ? '' : 's'}.` })
     } catch (err) {
       console.error('[TrackerAds] Error updating days:', err)
-      alert('Failed to update days. Please try again.')
+      toast({ tone: 'error', title: "Couldn't update rights period", message: 'Please try again.' })
     } finally {
       setSavingDays(false)
     }
@@ -327,210 +352,209 @@ export default function TrackerAds(): React.ReactElement {
     }
   }
 
+  const header = (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tracker</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {queries ? `${queries.length} tracked video${queries.length === 1 ? '' : 's'}` : 'Your tracked videos and their ad rights'}
+        </p>
+      </div>
+      {/* Empty state has its own CTA, so hide the header actions there */}
+      {queries?.length !== 0 && (
+        <div className="flex shrink-0 items-center gap-3">
+          {queries && queries.length > 0 && (
+            <Button variant="outline" onClick={handleRefresh} loading={refreshing}>
+              {!refreshing && <RefreshIcon />}
+              {refreshing ? 'Refreshing...' : 'Refresh All'}
+            </Button>
+          )}
+          <Button onClick={() => router.push('/')}>Track New Video</Button>
+        </div>
+      )}
+    </div>
+  )
+
   if (loading && !queries) {
-    return <div className="flex items-center gap-2"><Spinner className="h-4 w-4 text-gray-500" /> Loading...</div>
+    return (
+      <div>
+        {header}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading">
+          {[0, 1, 2].map(i => (
+            <Card key={i}>
+              <Skeleton className="h-44 rounded-none" />
+              <div className="space-y-3 p-4">
+                <Skeleton className="h-3 w-1/2" />
+                <Skeleton className="h-3 w-1/3" />
+                <Skeleton className="h-2 w-full" />
+                <Skeleton className="h-9 w-full rounded-full" />
+              </div>
+            </Card>
+          ))}
+        </div>
+      </div>
+    )
   }
 
   if (error) {
-    return <div className="text-red-600">{error}</div>
+    return (
+      <div>
+        {header}
+        <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+      </div>
+    )
   }
 
   if (!queries || queries.length === 0) {
-    return <div className="text-sm text-gray-600">No tracked queries yet. Run queries from Video Query page.</div>
+    return (
+      <div>
+        {header}
+        <EmptyState
+          icon={<VideoIcon className="h-6 w-6" />}
+          title="No tracked queries yet"
+          description="Run queries from Video Query page."
+          action={<Button onClick={() => router.push('/')}>Track New Video</Button>}
+        />
+      </div>
+    )
   }
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
-        <button 
-          onClick={handleRefresh} 
-          disabled={refreshing}
-          className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-60">
-          {refreshing ? (<span className="inline-flex items-center gap-2"><Spinner className="h-4 w-4 text-white" /> Refreshing...</span>) : 'Refresh All'}
-        </button>
-      </div>
+      {header}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
         {queries.map((query) => {
           const stats = query.stats
           const isRefreshing = refreshingQuery === query.queryId
           const isDeleting = deletingQuery === query.queryId
-          
+          const busy = isRefreshing || isDeleting
+          const totalDays = query.days ?? 0
+          const usedPct = stats && totalDays > 0
+            ? Math.min(100, Math.max(0, ((totalDays - stats.rightsRemaining) / totalDays) * 100))
+            : null
+
           return (
-            <div 
-              key={query.queryId} 
-              className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow cursor-pointer relative"
+            <Card
+              key={query.queryId}
+              className="group flex h-full flex-col cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-card"
               onClick={() => router.push(`/tracker/${encodeURIComponent(query.queryId)}`)}
             >
-              {/* Action Buttons */}
-              <div className="absolute top-2 right-2 z-10 flex gap-2">
-                <button
-                  onClick={(e) => handleEditQuery(query, e)}
-                  disabled={isRefreshing || isDeleting}
-                  className="p-2 bg-white rounded-full shadow-md hover:bg-blue-50 disabled:opacity-60"
-                  title="Edit rights days"
-                >
-                  <span className="text-lg">✏️</span>
-                </button>
-                <button
-                  onClick={(e) => handleRefreshQuery(query, e)}
-                  disabled={isRefreshing || isDeleting}
-                  className="p-2 bg-white rounded-full shadow-md hover:bg-gray-100 disabled:opacity-60"
-                  title="Refresh live status"
-                >
-                  {isRefreshing ? (
-                    <Spinner className="h-4 w-4 text-indigo-600" />
-                  ) : (
-                    <span className="text-lg">🔄</span>
-                  )}
-                </button>
-                <button
-                  onClick={(e) => handleDeleteQuery(query, e)}
-                  disabled={isRefreshing || isDeleting}
-                  className="p-2 bg-white rounded-full shadow-md hover:bg-red-50 disabled:opacity-60"
-                  title="Delete query"
-                >
-                  {isDeleting ? (
-                    <Spinner className="h-4 w-4 text-red-600" />
-                  ) : (
-                    <span className="text-lg">🗑️</span>
-                  )}
-                </button>
-              </div>
-              
-              {/* Preview Image - Use query thumbnail */}
-              <div className="h-40 md:h-48 bg-gray-100 overflow-hidden">
+              <div className="relative h-44 bg-slate-100 md:h-48">
                 {query.queryThumbnail ? (
-                  <img src={query.queryThumbnail} alt="Query video thumbnail" className="w-full h-full object-cover" />
+                  <img src={query.queryThumbnail} alt="Query video thumbnail" className="h-full w-full object-cover" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-gray-400">
-                    <span className="text-4xl">🎥</span>
+                  <div className="flex h-full w-full items-center justify-center text-slate-300">
+                    <VideoIcon className="h-10 w-10" />
                   </div>
                 )}
+
+                {stats && (
+                  <Badge tone={stats.isActive ? 'glass' : 'neutral'} dot className="absolute left-3 top-3">
+                    {stats.isActive ? 'Active' : 'Inactive'}
+                  </Badge>
+                )}
+
+                {/* Always visible on touch; fades in on hover from md up */}
+                <div className={`absolute right-3 top-3 flex gap-1.5 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 ${busy ? 'md:opacity-100' : ''}`}>
+                  <Button variant="icon" onClick={(e) => handleEditQuery(query, e)} disabled={busy} title="Edit rights days" aria-label="Edit rights days">
+                    <EditIcon />
+                  </Button>
+                  <Button variant="icon" onClick={(e) => handleRefreshQuery(query, e)} disabled={isDeleting} loading={isRefreshing} title="Refresh live status" aria-label="Refresh live status" className="text-primary-500">
+                    <RefreshIcon />
+                  </Button>
+                  <Button variant="icon" onClick={(e) => handleDeleteQuery(query, e)} disabled={isRefreshing} loading={isDeleting} title="Delete query" aria-label="Delete query" className="hover:!text-red-600">
+                    <TrashIcon />
+                  </Button>
+                </div>
               </div>
-              
-              {/* Card Content */}
-              <div className="p-4 pb-2">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex-1 min-w-0">
+
+              <div className="flex flex-1 flex-col gap-3 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-700">
                     {query.createdAt && (
-                      <div className="text-xs text-gray-500 mb-1">
-                        {new Date(query.createdAt).toLocaleString()}
-                      </div>
+                      <>
+                        <ClockIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span>{new Date(query.createdAt).toLocaleString()}</span>
+                      </>
                     )}
                     {query.lastRefreshed && query.lastRefreshed !== query.createdAt && (
-                      <div className="text-xs text-gray-400">
-                        Last refreshed: {new Date(query.lastRefreshed).toLocaleString()}
+                      // Tooltip instead of a second line, so every card body has the same height
+                      <span
+                        tabIndex={0}
+                        aria-label={`Last refreshed: ${new Date(query.lastRefreshed).toLocaleString()}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="group/tip relative inline-flex shrink-0 rounded-full text-slate-400 outline-none hover:text-primary-500 focus-visible:text-primary-500"
+                      >
+                        <InfoIcon className="h-3.5 w-3.5" />
+                        <span role="tooltip" className="pointer-events-none absolute bottom-full -right-2 z-20 mb-2 w-max max-w-[11rem] rounded-lg bg-slate-900/90 px-2.5 py-1.5 text-[11px] font-medium text-white opacity-0 shadow-glass backdrop-blur-md transition-opacity group-hover/tip:opacity-100 group-focus-visible/tip:opacity-100">
+                          <span className="block text-white/60">Last refreshed</span>
+                          {new Date(query.lastRefreshed).toLocaleString()}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <Badge tone="brand" className="self-start">{query.totalAds} {query.totalAds === 1 ? 'ad' : 'ads'}</Badge>
+                </div>
+
+                {query.pageId && (
+                  <div className="truncate text-xs text-slate-500">
+                    Page · <span className="font-mono text-slate-700">{query.pageId}</span>
+                  </div>
+                )}
+
+                {stats && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500">Rights</span>
+                      <Badge tone={stats.hasExceeded ? 'danger' : 'success'}>
+                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}
+                      </Badge>
+                    </div>
+                    {usedPct !== null && (
+                      <div className="h-1 overflow-hidden rounded-full bg-slate-100">
+                        <div className={`h-full rounded-full ${stats.hasExceeded ? 'bg-red-500' : 'bg-primary-500'}`} style={{ width: `${usedPct}%` }} />
                       </div>
                     )}
                   </div>
-                  <span className="inline-block px-2 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-semibold ml-2">
-                    {query.totalAds}
-                  </span>
-                </div>
-                
-                {query.pageId && (
-                  <div className="text-xs text-gray-600 mb-3 truncate">
-                    <strong>Page:</strong> {query.pageId}
-                  </div>
                 )}
-                
-                {/* Status and Rights Info */}
-                {stats && (
-                  <div className="space-y-2 mb-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Status:</span>
-                      <span className={`px-2 py-1 rounded text-xs font-semibold ${
-                        stats.isActive 
-                          ? 'bg-green-100 text-green-800' 
-                          : 'bg-gray-100 text-gray-600'
-                      }`}>
-                        {stats.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-                    
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-gray-600">Rights:</span>
-                      <span className={`px-2 py-1 rounded text-xs font-semibold ${
-                        stats.hasExceeded 
-                          ? 'bg-red-100 text-red-800' 
-                          : 'bg-green-100 text-green-800'
-                      }`}>
-                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              {/* See full details button */}
-              <div className="px-4 pb-4">
-                <button
+
+                <Button
+                  variant="outline"
+                  className="mt-auto w-full"
                   onClick={(e) => {
                     e.stopPropagation()
                     router.push(`/tracker/${encodeURIComponent(query.queryId)}`)
                   }}
-                  className="w-full py-2 bg-indigo-600 text-white text-sm rounded hover:bg-indigo-700 transition-colors"
                 >
-                  See full details
-                </button>
+                  See full details <ArrowRightIcon />
+                </Button>
               </div>
-              
-              {/* Mobile spacing fix */}
-              <div className="h-2 block md:hidden" />
-            </div>
+            </Card>
           )
         })}
       </div>
-      
-      {/* Edit Days Modal */}
-      {editingQuery && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => setEditingQuery(null)}>
-          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-4">Edit Rights Days</h3>
-            
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Total Rights Days
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={editDays}
-                onChange={(e) => setEditDays(parseInt(e.target.value) || 0)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                disabled={savingDays}
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Number of days to search back for ads
-              </p>
-            </div>
-            
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setEditingQuery(null)}
-                disabled={savingDays}
-                className="px-4 py-2 text-gray-700 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-60"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveDays}
-                disabled={savingDays || editDays <= 0}
-                className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-60"
-              >
-                {savingDays ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Spinner className="h-4 w-4 text-white" /> Saving...
-                  </span>
-                ) : (
-                  'Save'
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+
+      <Dialog
+        open={!!editingQuery}
+        onClose={() => setEditingQuery(null)}
+        title="Edit Rights Days"
+        footer={<>
+          <Button variant="ghost" onClick={() => setEditingQuery(null)} disabled={savingDays}>Cancel</Button>
+          <Button onClick={handleSaveDays} disabled={editDays <= 0} loading={savingDays}>{savingDays ? 'Saving...' : 'Save'}</Button>
+        </>}
+      >
+        <label className="mb-1.5 block text-sm font-medium text-slate-700">Total Rights Days</label>
+        <input
+          type="number"
+          min="1"
+          value={editDays}
+          onChange={(e) => setEditDays(parseInt(e.target.value) || 0)}
+          className="h-10 w-full rounded-xl bg-white/60 shadow-pressed px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+          disabled={savingDays}
+        />
+        <p className="mt-1.5 text-xs text-slate-500">Number of days to search back for ads</p>
+      </Dialog>
     </div>
   )
 }
