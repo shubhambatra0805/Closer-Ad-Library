@@ -9,6 +9,7 @@ export default function SideNav(): React.ReactElement {
   const navItems = [
     { href: '/', label: 'Track New Video', icon: '🎥' },
     { href: '/tracker', label: 'All Videos', icon: '📌' },
+    { href: '/adcode-check', label: 'Ad Code Checker', icon: '🔑' },
   ]
 
   return (
