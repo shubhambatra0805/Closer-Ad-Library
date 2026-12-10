@@ -1,0 +1,45 @@
+import { FieldValue } from '@google-cloud/firestore'
+
+// Adds every confirmed match of a query to its tracked_ads subcollection, once per query.
+// `origin` is used to reuse the existing /api/ad/[id] route for ad details.
+// `cookie` is forwarded so the auth middleware doesn't redirect the internal call to /login.
+export async function autoTrackConfirmed(queryRef: any, queryData: any, origin: string, cookie: string | null) {
+  if (!queryData) return
+  const results: any[] = queryData.response?.results ?? []
+  const confirmed = results.filter(r => r?.confirmed_match && r?.ad_id)
+  const adIds = [...new Set(confirmed.map(r => String(r.ad_id)))]
+
+  for (const adId of adIds) {
+    const existing = await queryRef.collection('tracked_ads').doc(adId).get()
+    const ex = existing.exists ? existing.data() : null
+    // Retry only auto-tracked ads saved without details; never re-add ads after the first run.
+    const needsDetails = ex?.autoTracked && !ex?.adInfo
+    if (queryData.auto_tracked ? !needsDetails : !!ex && !needsDetails) continue
+    let adInfo: any = null
+    try {
+      const resp = await fetch(`${origin}/api/ad/${encodeURIComponent(adId)}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' })
+      if (resp.ok) adInfo = (await resp.json())?.adInfo ?? null
+    } catch (e) {
+      console.warn('autoTrack: ad info fetch failed for', adId, e)
+    }
+    const videos = adInfo?.snapshot?.videos
+    const preview = Array.isArray(videos) ? videos.find((v: any) => v?.video_preview_image_url)?.video_preview_image_url ?? null : null
+    await queryRef.collection('tracked_ads').doc(adId).set({
+      adId,
+      adInfo,
+      preview,
+      // Keep the ad visible in the UI even if ad info could not be fetched.
+      adUrl: confirmed.find(r => String(r.ad_id) === adId)?.ad_url ?? null,
+      isEmpty: false,
+      autoTracked: true,
+      addedAt: ex?.addedAt ?? new Date().toISOString(),
+      lastFetched: adInfo ? new Date().toISOString() : null,
+      liveAdInfo: adInfo,
+    })
+  }
+
+  if (queryData.auto_tracked) return
+  const update: any = { auto_tracked: true }
+  if (adIds.length) update.tracked_ads = FieldValue.arrayUnion(...adIds)
+  await queryRef.update(update)
+}
