@@ -84,15 +84,17 @@ export default function QueryDetailPage(): React.ReactElement {
       // Extract tracked ads and metadata
       const trackedAds = query.tracked_ads ?? []
       // Filter out placeholder/empty tracked ads that have no adInfo, preview, or liveAdInfo
-      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo))
+      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo || ad.adUrl))
       
+      // A confirmed match has the same frames as the uploaded video, so its thumbnail works as a preview without RapidAPI.
+      const queryThumb = query.response?.thumbnail_url || query.thumbnail_url || null
       const queryAds: TrackerAd[] = realAds.map((ad: any) => ({
         id: ad.adId || ad.id,
-        url: ad.url ?? null,
+        url: ad.url ?? ad.adUrl ?? null,
         days: query.days ?? null,
         addedAt: ad.addedAt ?? null,
         adInfo: ad.adInfo ?? null,
-        preview: ad.preview ?? null,
+        preview: ad.preview ?? (ad.autoTracked ? queryThumb : null),
         queryId: query.queryId,
         pageId: query.page_id ?? null,
         liveAdInfo: ad.liveAdInfo ?? null,
@@ -433,9 +435,9 @@ export default function QueryDetailPage(): React.ReactElement {
                             <div className="w-8 h-8 rounded-full bg-gray-100" />
                           )}
                         {ad.url ? (
-                          <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm text-gray-800 hover:underline">{pageName || '—'}</a>
+                          <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm text-gray-800 hover:underline">{pageName || (ad.pageId ? `Page ${ad.pageId}` : '—')}</a>
                         ) : (
-                          <div className="text-sm text-gray-800">{pageName || '—'}</div>
+                          <div className="text-sm text-gray-800">{pageName || (ad.pageId ? `Page ${ad.pageId}` : '—')}</div>
                         )}
                         </div>
                       </td>
@@ -454,7 +456,7 @@ export default function QueryDetailPage(): React.ReactElement {
                           ? 'bg-green-100 text-green-800' 
                           : 'bg-gray-100 text-gray-600'
                       }`}>
-                        {isActive ? 'Active' : 'Inactive'}
+                        {info ? (isActive ? 'Active' : 'Inactive') : 'Unknown'}
                       </span>
                     </td>
                   </tr>
@@ -494,14 +496,14 @@ export default function QueryDetailPage(): React.ReactElement {
                   <div className="flex items-center gap-2">
                     {pagePic ? <img src={pagePic} alt={pageName} className="w-8 h-8 rounded-full object-cover" /> : <div className="w-8 h-8 rounded-full bg-gray-100" />}
                     {ad.url ? (
-                      <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:underline">{pageName || '—'}</a>
+                      <a href={ad.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:underline">{pageName || (ad.pageId ? `Page ${ad.pageId}` : '—')}</a>
                     ) : (
-                      <div className="text-sm font-semibold">{pageName || '—'}</div>
+                      <div className="text-sm font-semibold">{pageName || (ad.pageId ? `Page ${ad.pageId}` : '—')}</div>
                     )}
                   </div>
                   <div className="mt-2 text-sm text-gray-700">
                     <div><strong>Start:</strong> {start ? start.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}</div>
-                    <div><strong>Status:</strong> <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{isActive ? 'Active' : 'Inactive'}</span></div>
+                    <div><strong>Status:</strong> <span className={`inline-block px-2 py-1 rounded text-xs font-semibold ${isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{info ? (isActive ? 'Active' : 'Inactive') : 'Unknown'}</span></div>
                   </div>
                 </div>
               </div>

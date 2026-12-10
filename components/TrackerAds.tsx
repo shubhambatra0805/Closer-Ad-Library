@@ -68,7 +68,7 @@ export default function TrackerAds(): React.ReactElement {
         // Filter out empty placeholder ads and any tracked docs that contain no useful data
         // (no adInfo, no preview, and no liveAdInfo). This prevents showing empty skeletons
         // for newly-created queries where some results have no remote details yet.
-        const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo))
+        const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo || ad.adUrl))
         
         console.log('[TrackerAds] Processing query:', query.id, 'tracked ads (filtered):', realAds.length)
         
