@@ -120,6 +120,11 @@ export async function POST(req: Request) {
           const docSnap = await docRef.get()
           if (docSnap.exists) {
             const docData = docSnap.data() as any
+            // Keep the selected brand on the query so the details page can show it
+            if (brand?.name) {
+              await docRef.update({ brand: { name: String(brand.name), page_id: brand.page_id ? String(brand.page_id) : null, ig_username: brand.ig_username ?? null } })
+                .catch((e: any) => console.warn('Failed to save brand on query', queryId, e))
+            }
             const thumb = docData?.response?.thumbnail_url || docData?.thumbnail_url
             if (typeof thumb === 'string' && thumb.startsWith('gs://')) {
               try {
