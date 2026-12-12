@@ -1,5 +1,12 @@
 "use client"
 import React, { useState } from 'react'
+import PageHeader from '../../components/ui/PageHeader'
+import { Field, Input } from '../../components/ui/Field'
+import Button from '../../components/ui/Button'
+import Alert from '../../components/ui/Alert'
+import Badge from '../../components/ui/Badge'
+import CopyableId from '../../components/ui/CopyableId'
+import { CheckIcon, AlertIcon, InstagramIcon, ExternalLinkIcon } from '../../components/ui/Icons'
 
 type Result = {
   status?: 'correct' | 'wrong' | 'not_found'
@@ -14,70 +21,97 @@ export default function AdCodeCheckPage(): React.ReactElement {
   const [adCode, setAdCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
+  // Ad code as it was when checked, so editing the field doesn't change the shown verdict
+  const [checkedCode, setCheckedCode] = useState('')
 
   async function check(e: React.FormEvent) {
     e.preventDefault()
     setLoading(true)
     setResult(null)
+    setCheckedCode(adCode.trim())
     try {
       const res = await fetch('/api/adcode-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, adCode }) })
       setResult(await res.json())
     } catch {
-      setResult({ message: 'Network error' })
+      setResult({ message: 'Network error. Check your connection and try again.' })
     } finally {
       setLoading(false)
     }
   }
 
   const info = result?.content?.partnership_info?.[0]
-  const box = result?.status === 'correct' ? 'border-green-300 bg-green-50' : result?.status === 'wrong' ? 'border-red-300 bg-red-50' : 'border-yellow-300 bg-yellow-50'
 
   return (
-    <main className="p-4">
-      <div className="max-w-2xl mx-auto">
-        <h1 className="text-xl font-semibold mb-1">Ad Code Checker</h1>
-        <p className="text-sm text-gray-600 mb-4">Check that a creator's ad code belongs to their reel. If it doesn't, get the correct one from Meta.</p>
-
-        <form onSubmit={check} className="bg-white border rounded-lg p-4 space-y-3">
-          <label className="block">
-            <span className="text-sm font-medium text-gray-700">Reel link</span>
-            <input required value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/..." className="mt-1 w-full border rounded-md px-3 py-2 text-sm" />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium text-gray-700">Ad code (leave blank to just fetch it)</span>
-            <input value={adCode} onChange={e => setAdCode(e.target.value)} placeholder="adcode-..." className="mt-1 w-full border rounded-md px-3 py-2 text-sm font-mono" />
-          </label>
-          <button disabled={loading} className="px-4 py-2 rounded-md bg-indigo-600 text-white text-sm font-medium disabled:opacity-50">
-            {loading ? 'Checking…' : 'Check'}
-          </button>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader
+        title="Ad Code Checker"
+        meta={<span className="text-sm text-slate-500">Check that a creator's ad code belongs to their reel. If it doesn't, get the correct one from Meta.</span>}
+      />
+      <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <form onSubmit={check}>
+          <div className="space-y-6 p-5 sm:p-6">
+            <Field label="Reel link" required>
+              <Input type="url" required value={url} onChange={e => setUrl(e.target.value)} placeholder="https://www.instagram.com/reel/..." icon={<InstagramIcon className="h-4 w-4" />} />
+            </Field>
+            <Field label="Ad code" hint="Leave blank to just fetch the reel's ad code.">
+              <Input value={adCode} onChange={e => setAdCode(e.target.value)} placeholder="adcode-..." className="font-mono" spellCheck={false} autoComplete="off" />
+            </Field>
+          </div>
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-5 py-4 sm:px-6">
+            <Button type="submit" loading={loading} disabled={!url.trim()}>
+              {loading ? 'Checking…' : adCode.trim() ? 'Check Ad Code' : 'Fetch Ad Code'}
+            </Button>
+          </div>
         </form>
 
         {result && (
-          <div role="status" className={`mt-4 border rounded-lg p-4 text-sm space-y-2 ${result.status ? box : 'border-red-300 bg-red-50'}`}>
-            {!result.status && <p className="text-red-700">Error: {result.message}</p>}
-            {result.status === 'correct' && <p className="font-semibold text-green-800">✅ Correct: this ad code belongs to this reel.</p>}
+          <section role="status" aria-live="polite" className="space-y-4 border-t border-slate-200 p-5 sm:p-6">
+            {!result.status && <Alert tone="error">{result.message || 'Something went wrong.'}</Alert>}
+
+            {result.status === 'correct' && (
+              <div className="flex gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-medium text-emerald-800">
+                <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                Correct: this ad code belongs to this reel.
+              </div>
+            )}
+
             {result.status === 'wrong' && (
               <>
-                <p className="font-semibold text-red-800">❌ {adCode.trim() ? 'Wrong ad code.' : 'Ad code found.'} Correct code:</p>
-                <div className="flex gap-2 items-start">
-                  <code className="flex-1 break-all bg-white border rounded px-2 py-1">{result.correctCode}</code>
-                  <button type="button" onClick={() => navigator.clipboard.writeText(result.correctCode || '')} className="px-3 py-1 border rounded bg-white hover:bg-gray-50">Copy</button>
-                </div>
+                {checkedCode
+                  ? <Alert tone="error"><span className="font-medium">Wrong ad code.</span> Use the correct code below.</Alert>
+                  : <div className="flex gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-medium text-emerald-800"><CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />Ad code found.</div>}
+                {result.correctCode && (
+                  <div className="break-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+                    <CopyableId label="Correct code" value={result.correctCode} />
+                  </div>
+                )}
               </>
             )}
+
             {result.status === 'not_found' && (
-              <p className="font-semibold text-yellow-800">⚠️ Meta has no ad code for this reel for your brand. The creator may not have tagged the brand as a partner or granted ad permission.</p>
+              <Alert tone="warning">Meta has no ad code for this reel for your brand. The creator may not have tagged the brand as a partner or granted ad permission.</Alert>
             )}
-            {result.givenCodeBelongsTo && <p>The code you entered belongs to: <a href={result.givenCodeBelongsTo} target="_blank" rel="noreferrer" className="text-indigo-600 underline break-all">{result.givenCodeBelongsTo}</a></p>}
-            {info && (
-              <p className="text-gray-700">
-                Eligibility: <b>{info.ad_eligibility ?? '—'}</b> · Permission: <b>{info.permission_status ?? '—'}</b>
-                {info.tagged_partner?.display_name && <> · Partner: <b>{info.tagged_partner.display_name}</b></>}
+
+            {result.givenCodeBelongsTo && (
+              <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+                <AlertIcon className="h-4 w-4 shrink-0 text-slate-400" />
+                The code you entered belongs to:
+                <a href={result.givenCodeBelongsTo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 break-all font-medium text-primary-600 hover:underline">
+                  {result.givenCodeBelongsTo}<ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" />
+                </a>
               </p>
             )}
-          </div>
+
+            {info && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-slate-500">Eligibility</span><Badge>{info.ad_eligibility ?? '—'}</Badge>
+                <span className="ml-2 text-slate-500">Permission</span><Badge>{info.permission_status ?? '—'}</Badge>
+                {info.tagged_partner?.display_name && <><span className="ml-2 text-slate-500">Partner</span><Badge tone="brand">{info.tagged_partner.display_name}</Badge></>}
+              </div>
+            )}
+          </section>
         )}
       </div>
-    </main>
+    </div>
   )
 }

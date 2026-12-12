@@ -3,7 +3,7 @@ import { extractShortcodeFromUrl } from '../../../utils/extractShortcode'
 import * as fs from 'fs'
 import * as path from 'path'
 
-const ROCKETAPI_KEY = 'ZKMBv0r5ALDKoie7Z_5fXw'
+const ROCKETAPI_KEY = process.env.ROCKET_API_TOKEN
 const ROCKETAPI_BASE = 'https://v1.rocketapi.io/instagram/media'
 
 export async function POST(req: Request) {
@@ -22,6 +22,9 @@ export async function POST(req: Request) {
     }
 
     console.log('[instagram-media] Extracted shortcode:', shortcode)
+    if (!ROCKETAPI_KEY) {
+      return NextResponse.json({ error: 'Server missing ROCKET_API_TOKEN' }, { status: 500 })
+    }
 
     // Step 2: Get media ID by shortcode
     console.log('[instagram-media] Fetching media ID...')

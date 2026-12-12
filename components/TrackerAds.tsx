@@ -35,8 +35,8 @@ type QueryGroup = {
   createdAt?: string | null
   lastRefreshed?: string | null
   stats?: {
-    isActive: boolean
-    rightsRemaining: number
+    isActive: boolean | null
+    rightsRemaining: number | null
     hasExceeded: boolean
     totalAds: number
   }
@@ -49,6 +49,7 @@ export default function TrackerAds(): React.ReactElement {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshingQuery, setRefreshingQuery] = useState<string | null>(null)
   const [deletingQuery, setDeletingQuery] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<QueryGroup | null>(null)
   const [editingQuery, setEditingQuery] = useState<QueryGroup | null>(null)
   const [editDays, setEditDays] = useState<number>(30)
   const [savingDays, setSavingDays] = useState(false)
@@ -76,7 +77,7 @@ export default function TrackerAds(): React.ReactElement {
         // Filter out empty placeholder ads and any tracked docs that contain no useful data
         // (no adInfo, no preview, and no liveAdInfo). This prevents showing empty skeletons
         // for newly-created queries where some results have no remote details yet.
-        const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo || ad.adUrl))
+        const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adId || ad.id))
         
         console.log('[TrackerAds] Processing query:', query.id, 'tracked ads (filtered):', realAds.length)
         
@@ -108,7 +109,7 @@ export default function TrackerAds(): React.ReactElement {
       // Calculate stats from stored data
       const groupsWithStats = queryGroups.map(query => ({
         ...query,
-        stats: calculateQueryStats(query, false) // Use stored data by default
+        stats: calculateQueryStats(query)
       }))
       
       setQueries(groupsWithStats)
@@ -184,7 +185,7 @@ export default function TrackerAds(): React.ReactElement {
           const updatedQuery = { ...q, ads: updatedAds }
           return {
             ...updatedQuery,
-            stats: calculateQueryStats(updatedQuery, true) // Use live data
+            stats: calculateQueryStats(updatedQuery)
           }
         }
         return q
@@ -205,13 +206,7 @@ export default function TrackerAds(): React.ReactElement {
     }
   }
 
-  const handleDeleteQuery = async (query: QueryGroup, e: React.MouseEvent) => {
-    e.stopPropagation() // Prevent card click navigation
-    
-    if (!confirm(`Delete this query and all ${query.totalAds} tracked ad${query.totalAds === 1 ? '' : 's'}?`)) {
-      return
-    }
-    
+  const handleDeleteQuery = async (query: QueryGroup) => {
     setDeletingQuery(query.queryId)
     
     try {
@@ -230,6 +225,7 @@ export default function TrackerAds(): React.ReactElement {
       
       // Remove the query from the UI
       setQueries(prev => prev ? prev.filter(q => q.queryId !== query.queryId) : null)
+      setConfirmDelete(null)
       toast({ tone: 'success', title: 'Video deleted', message: 'The video and its tracked ads have been removed.' })
     } catch (err) {
       console.error('[TrackerAds] Error deleting query:', err)
@@ -279,7 +275,7 @@ export default function TrackerAds(): React.ReactElement {
           // Recalculate stats with updated data
           return {
             ...updatedQuery,
-            stats: calculateQueryStats(updatedQuery, false)
+            stats: calculateQueryStats(updatedQuery)
           }
         }
         return q
@@ -295,23 +291,21 @@ export default function TrackerAds(): React.ReactElement {
     }
   }
 
-  const calculateQueryStats = (query: QueryGroup, useLiveData = false) => {
-    let anyActive = false
+  const calculateQueryStats = (query: QueryGroup) => {
+    // null = no ad has reported a status yet, so we show no badge rather than a false "Inactive"
+    let anyActive: boolean | null = null
     let earliestStart: Date | null = null
     let latestEnd: Date | null = null
     // per-ad totalDays removed — rights now use card-level `query.days`
     
     query.ads.forEach(ad => {
-      // When useLiveData is requested, only consider liveAdInfo (do NOT fall back to stored adInfo).
-      // This lets a "Refresh" operation mark a query inactive when no live data was returned.
-      const adInfo = useLiveData ? (ad.liveAdInfo ?? null) : (ad.adInfo ?? null)
+      // Same source as the detail page, so card and detail always agree
+      const adInfo = ad.liveAdInfo || ad.adInfo
 
       if (!adInfo) return
 
       // Check isActive key
-      if (adInfo.isActive === true) {
-        anyActive = true
-      }
+      if (typeof adInfo.isActive === 'boolean') anyActive = anyActive === true || adInfo.isActive
 
       // Track earliest start and latest end
       const start = adInfo?.startDate ? new Date(adInfo.startDate * 1000) : (adInfo?.startDateString ? new Date(adInfo.startDateString) : null)
@@ -346,7 +340,7 @@ export default function TrackerAds(): React.ReactElement {
     
     return { 
       isActive: anyActive, 
-      rightsRemaining: rightsRemaining ?? 0, 
+      rightsRemaining, 
       hasExceeded,
       totalAds: query.totalAds
     }
@@ -381,13 +375,26 @@ export default function TrackerAds(): React.ReactElement {
         {header}
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading">
           {[0, 1, 2].map(i => (
-            <Card key={i}>
-              <Skeleton className="h-44 rounded-none" />
-              <div className="space-y-3 p-4">
-                <Skeleton className="h-3 w-1/2" />
-                <Skeleton className="h-3 w-1/3" />
-                <Skeleton className="h-2 w-full" />
-                <Skeleton className="h-9 w-full rounded-full" />
+            <Card key={i} className="flex h-full flex-col">
+              {/* !bg overrides the shared Skeleton's white tint, which is invisible on white cards */}
+              <div className="relative h-44 md:h-48">
+                <Skeleton className="h-full w-full rounded-none !bg-slate-100" />
+                <Skeleton className="absolute left-3 top-3 h-6 w-16 rounded-full !bg-slate-200" />
+              </div>
+              <div className="flex flex-1 flex-col gap-3 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <Skeleton className="h-3.5 w-2/5 !bg-slate-200" />
+                  <Skeleton className="h-5 w-12 rounded-full !bg-slate-200" />
+                </div>
+                <Skeleton className="h-3 w-1/2 !bg-slate-100" />
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3 w-10 !bg-slate-100" />
+                    <Skeleton className="h-5 w-24 rounded-full !bg-slate-200" />
+                  </div>
+                  <Skeleton className="h-1 w-full rounded-full !bg-slate-100" />
+                </div>
+                <Skeleton className="mt-auto h-9 w-full rounded-full !bg-slate-100" />
               </div>
             </Card>
           ))}
@@ -430,7 +437,7 @@ export default function TrackerAds(): React.ReactElement {
           const isDeleting = deletingQuery === query.queryId
           const busy = isRefreshing || isDeleting
           const totalDays = query.days ?? 0
-          const usedPct = stats && totalDays > 0
+          const usedPct = stats && stats.rightsRemaining !== null && totalDays > 0
             ? Math.min(100, Math.max(0, ((totalDays - stats.rightsRemaining) / totalDays) * 100))
             : null
 
@@ -449,7 +456,7 @@ export default function TrackerAds(): React.ReactElement {
                   </div>
                 )}
 
-                {stats && (
+                {stats && stats.isActive !== null && (
                   <Badge tone={stats.isActive ? 'glass' : 'neutral'} dot className="absolute left-3 top-3">
                     {stats.isActive ? 'Active' : 'Inactive'}
                   </Badge>
@@ -463,7 +470,7 @@ export default function TrackerAds(): React.ReactElement {
                   <Button variant="icon" onClick={(e) => handleRefreshQuery(query, e)} disabled={isDeleting} loading={isRefreshing} title="Refresh live status" aria-label="Refresh live status" className="text-primary-500">
                     <RefreshIcon />
                   </Button>
-                  <Button variant="icon" onClick={(e) => handleDeleteQuery(query, e)} disabled={isRefreshing} loading={isDeleting} title="Delete query" aria-label="Delete query" className="hover:!text-red-600">
+                  <Button variant="icon" onClick={(e) => { e.stopPropagation(); setConfirmDelete(query) }} disabled={isRefreshing} loading={isDeleting} title="Delete query" aria-label="Delete query" className="hover:!text-red-600">
                     <TrashIcon />
                   </Button>
                 </div>
@@ -503,7 +510,7 @@ export default function TrackerAds(): React.ReactElement {
                   </div>
                 )}
 
-                {stats && (
+                {stats && stats.rightsRemaining !== null && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">Rights</span>
@@ -554,6 +561,20 @@ export default function TrackerAds(): React.ReactElement {
           disabled={savingDays}
         />
         <p className="mt-1.5 text-xs text-slate-500">Number of days to search back for ads</p>
+      </Dialog>
+
+      <Dialog
+        open={!!confirmDelete}
+        onClose={() => { if (!deletingQuery) setConfirmDelete(null) }}
+        title="Delete this video?"
+        footer={<>
+          <Button variant="ghost" onClick={() => setConfirmDelete(null)} disabled={!!deletingQuery}>Cancel</Button>
+          <Button onClick={() => confirmDelete && handleDeleteQuery(confirmDelete)} loading={!!deletingQuery} className="!bg-red-600 hover:!bg-red-700 active:!bg-red-800">{deletingQuery ? 'Deleting...' : 'Delete'}</Button>
+        </>}
+      >
+        <p className="text-sm text-slate-600">
+          This will permanently remove the video and its {confirmDelete?.totalAds ?? 0} tracked ad{confirmDelete?.totalAds === 1 ? '' : 's'}. This can't be undone.
+        </p>
       </Dialog>
     </div>
   )

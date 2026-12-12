@@ -3,10 +3,6 @@ import { NextRequest, NextResponse } from 'next/server'
 const PUBLIC_PATHS = [
   '/login',
   '/api/auth/session',
-  '/api/upload-url',
-  '/api/debug/',
-  '/api/debug',
-  '/api/debug/',
   '/_next/',
   '/favicon.ico',
   '/robots.txt',
@@ -14,6 +10,11 @@ const PUBLIC_PATHS = [
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
+
+  // Debug endpoints leak logs/config: never reachable in production
+  if (pathname.startsWith('/api/debug') && process.env.NODE_ENV === 'production') {
+    return new NextResponse(null, { status: 404 })
+  }
 
   // If user is trying to reach /login while already authenticated, redirect to home
   const cookie = req.cookies.get('fb_session')

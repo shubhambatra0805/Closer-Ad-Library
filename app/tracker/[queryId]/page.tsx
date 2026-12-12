@@ -95,8 +95,8 @@ export default function QueryDetailPage(): React.ReactElement {
 
       // Extract tracked ads and metadata
       const trackedAds = query.tracked_ads ?? []
-      // Filter out placeholder/empty tracked ads that have no adInfo, preview, or liveAdInfo
-      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adInfo || ad.preview || ad.liveAdInfo || ad.adUrl))
+      // Keep any non-empty ad with an id: auto-tracked matches are saved before their details are fetched
+      const realAds = trackedAds.filter((ad: any) => !ad.isEmpty && (ad.adId || ad.id))
       
       // A confirmed match has the same frames as the uploaded video, so its thumbnail works as a preview without RapidAPI.
       const queryThumb = query.response?.thumbnail_url || query.thumbnail_url || null
@@ -106,7 +106,7 @@ export default function QueryDetailPage(): React.ReactElement {
         days: query.days ?? null,
         addedAt: ad.addedAt ?? null,
         adInfo: ad.adInfo ?? null,
-        preview: ad.preview ?? (ad.autoTracked ? queryThumb : null),
+        preview: ad.preview ?? (ad.autoTracked || query.auto_tracked ? queryThumb : null),
         queryId: query.queryId,
         pageId: query.page_id ?? null,
         liveAdInfo: ad.liveAdInfo ?? null,
@@ -127,6 +127,8 @@ export default function QueryDetailPage(): React.ReactElement {
       }
 
       setAds(queryAds)
+      const missing = queryAds.filter(a => !a.adInfo && !a.liveAdInfo)
+      if (missing.length) void backfillDetails(missing, headers)
       setPhashes(queryPhashes)
       setDays(query.days ?? null)
       setPageId(query.page_id ?? null)
@@ -155,6 +157,31 @@ export default function QueryDetailPage(): React.ReactElement {
     } finally {
       setLoading(false)
     }
+  }
+
+  // Auto-tracked ads are saved before their details exist; fetch them via /ad once, save, then reload.
+  const backfillDetails = async (missing: TrackerAd[], authHeaders: Record<string, string>) => {
+    let saved = 0
+    let lastError: string | null = null
+    await Promise.all(missing.map(async (ad) => {
+      try {
+        const r = await fetch(`/api/ad/${encodeURIComponent(ad.id)}`)
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok || !j?.adInfo) { lastError = j?.message ?? `Ad details request failed (${r.status})`; return }
+        const info = j.adInfo
+        const preview = info?.snapshot?.videos?.find?.((v: any) => v.video_preview_image_url)?.video_preview_image_url ?? undefined
+        const s = await fetch(`/api/queries/${encodeURIComponent(queryId)}/track`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', ...authHeaders },
+          body: JSON.stringify({ adId: ad.id, liveAdInfo: info, adInfo: info, preview, isEmpty: false }),
+        })
+        if (s.ok) saved++
+      } catch (e: any) {
+        lastError = e?.message ?? 'Network error'
+      }
+    }))
+    if (saved) await loadAds()
+    if (lastError) toast({ tone: 'error', title: "Couldn't load ad details", message: lastError })
   }
 
   const handleRefresh = async () => {
@@ -320,7 +347,11 @@ export default function QueryDetailPage(): React.ReactElement {
       pageName: info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? '',
       pagePic: info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? '',
       start: getAdStartDate(info),
-      isActive: info?.isActive === true,
+      end: getAdStartDate({ startDate: info?.endDate, startDateString: info?.endDateString }),
+      caption: ([info?.snapshot?.title, info?.snapshot?.body?.text, info?.snapshot?.body].find(v => typeof v === 'string' && v.trim() && !v.includes('{{')) ?? null) as string | null,
+      // shortcut: Meta ad data rarely carries the IG username, so @handle shows only when one of these fields exists
+      handle: (info?.snapshot?.instagram_handle ?? info?.instagramHandle ?? info?.instagram_username ?? null) as string | null,
+      isActive: typeof info?.isActive === 'boolean' ? info.isActive : null,
     }
   })
   const brand = rows.find(r => r.pageName)
@@ -368,7 +399,7 @@ export default function QueryDetailPage(): React.ReactElement {
           progress={rightsProgress}
           hint={queryRightsRemaining === null ? 'Starts from the earliest ad' : exceeded ? `Exceeded ${Math.abs(queryRightsRemaining)}d` : `${queryRightsRemaining}d remaining`}
         />
-        <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${ads.length - activeCount} inactive`} />
+        <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${rows.filter(r => r.isActive === false).length} inactive`} />
       </StatStrip>
 
       {ads.length === 0 ? (
@@ -384,8 +415,8 @@ export default function QueryDetailPage(): React.ReactElement {
             <Badge tone="brand">{ads.length} {ads.length === 1 ? 'ad' : 'ads'} tracked</Badge>
           </div>
           <AdRowHeader />
-          {rows.map(({ ad, pageName, pagePic, start, isActive }) => (
-            <AdRow key={ad.id} url={ad.url} preview={ad.preview} pageName={pageName || (ad.pageId ? `Page ${ad.pageId}` : '')} pagePic={pagePic} startDate={start} isActive={isActive}>
+          {rows.map(({ ad, pageName, pagePic, start, end, caption, handle, isActive }) => (
+            <AdRow key={ad.id} adId={ad.id} caption={caption} handle={handle} endDate={end} url={ad.url} preview={ad.preview} pageName={pageName || (ad.pageId ? `Page ${ad.pageId}` : '')} pagePic={pagePic} startDate={start} isActive={isActive}>
               {process.env.NODE_ENV === 'development' && (
                 <details className={`mt-3 ${devDetailsClass}`}>
                   <summary className={devSummaryClass}>🔍 DEV: Raw Ad Data</summary>

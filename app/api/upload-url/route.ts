@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { getEmailFromAuthHeader } from '../../../lib/firebaseAdmin'
 
 if (!process.env.UPLOAD_BUCKET) {
   console.warn('UPLOAD_BUCKET not set — upload-url route will fail without this env var')
@@ -40,6 +41,10 @@ function isValidFilename(name: string) {
 
 export async function POST(request: Request) {
   try {
+    const email = await getEmailFromAuthHeader(request.headers).catch(() => undefined)
+    if (!email) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
+    }
     if (!process.env.UPLOAD_BUCKET) {
       return NextResponse.json({ message: 'Server misconfigured: UPLOAD_BUCKET missing' }, { status: 500 })
     }

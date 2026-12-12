@@ -54,9 +54,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         console.error('  Request Ad ID:', id)
         console.error('  Response Status:', adResp.status)
         console.error('  Response Body:', txt)
-        console.error('  Parsed Body:', (() => {
-          try { return JSON.parse(txt) } catch { return 'Not valid JSON' }
-        })())
+        const parsed = (() => { try { return JSON.parse(txt) } catch { return null } })()
+        console.error('  Parsed Body:', parsed ?? 'Not valid JSON')
+        // Surface the upstream error (e.g. "not subscribed", quota) instead of a silent empty 200
+        return new Response(JSON.stringify({ adInfo: null, message: parsed?.message ?? `RapidAPI error ${adResp.status}` }), { status: adResp.status })
       } else {
         const txt = await adResp.text()
         console.log('[ad/[id]] Raw response body:', txt.substring(0, 1000))

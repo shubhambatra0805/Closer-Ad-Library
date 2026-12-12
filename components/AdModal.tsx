@@ -21,7 +21,23 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
   const start = adInfo?.startDate ? new Date(adInfo.startDate * 1000) : (adInfo?.startDateString ? new Date(adInfo.startDateString) : null)
   const end = adInfo?.endDate ? new Date(adInfo.endDate * 1000) : (adInfo?.endDateString ? new Date(adInfo.endDateString) : null)
 
-  const fmtIST = (d: Date | null) => d ? d.toLocaleString(undefined, { timeZone: 'Asia/Kolkata', timeZoneName: 'short' }) : '—' 
+  const [transcript, setTranscript] = React.useState<string | null>(null)
+  const [transcriptLoading, setTranscriptLoading] = React.useState(false)
+  const loadTranscript = async () => {
+    if (!adId) return
+    setTranscriptLoading(true)
+    try {
+      const r = await fetch(`/api/ad-transcript?id=${encodeURIComponent(adId)}`)
+      const d = await r.json()
+      setTranscript(r.ok ? (d.available && d.transcript ? d.transcript : 'No transcript available for this ad.') : `Error: ${d.message}`)
+    } catch {
+      setTranscript('Error: could not load transcript.')
+    } finally {
+      setTranscriptLoading(false)
+    }
+  }
+
+  const fmtIST =(d: Date | null) => d ? d.toLocaleString(undefined, { timeZone: 'Asia/Kolkata', timeZoneName: 'short' }) : '—' 
 
   const MS_PER_DAY = 1000 * 60 * 60 * 24
   const now = new Date()
@@ -56,6 +72,18 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
 
             {body ? (
               <div className="mt-3 text-sm text-gray-700" dangerouslySetInnerHTML={{ __html: body }} />
+            ) : null}
+
+            {adId && videos.length > 0 ? (
+              <div className="mt-3">
+                {transcript === null ? (
+                  <button onClick={loadTranscript} disabled={transcriptLoading} className="text-sm text-indigo-600 hover:underline disabled:opacity-50">
+                    {transcriptLoading ? 'Loading transcript…' : 'Show transcript'}
+                  </button>
+                ) : (
+                  <div className="text-sm text-gray-700 whitespace-pre-wrap border rounded p-2 bg-gray-50">{transcript}</div>
+                )}
+              </div>
             ) : null}
           </div>
 
