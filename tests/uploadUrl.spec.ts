@@ -1,7 +1,8 @@
-import { POST } from '../../app/api/upload-url/route'
+import { POST } from '../app/api/upload-url/route'
 import { Storage } from '@google-cloud/storage'
 
 jest.mock('@google-cloud/storage')
+jest.mock('../lib/firebaseAdmin', () => ({ getEmailFromAuthHeader: jest.fn().mockResolvedValue('user@example.com') }))
 
 describe('upload-url route', () => {
   beforeEach(() => {
