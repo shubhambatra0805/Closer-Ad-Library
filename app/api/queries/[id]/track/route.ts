@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getUidFromAuthHeader } from '../../../../../lib/firebaseAdmin'
+import { updateRuns } from '../../../../../lib/rights'
 
 const COLLECTION = process.env.FIRESTORE_COLLECTION || 'queries'
 
@@ -70,7 +71,9 @@ export async function POST(
       isEmpty: isEmpty || false,
       addedAt: new Date().toISOString(),
       lastFetched: null,
-      liveAdInfo: null
+      liveAdInfo: null,
+      runs: updateRuns(null, adInfo),
+      runsCheckedAt: new Date().toISOString()
     })
 
     // Also add adId to tracked_ads array in query document for quick reference
@@ -144,6 +147,11 @@ export async function PATCH(
 
       // mark as non-empty when we received usable data
       updates.isEmpty = false
+
+      // Record live/paused stretches so rights count only days the ad ran
+      const existing = (await trackedAdRef.get()).data()
+      updates.runs = updateRuns(existing?.runs, liveAdInfo, existing?.runsCheckedAt)
+      updates.runsCheckedAt = updates.lastFetched
     } else {
       // liveAdInfo explicitly null -> do not overwrite existing adInfo/liveAdInfo/preview
       if (adInfoFromBody !== undefined && adInfoFromBody !== null) updates.adInfo = adInfoFromBody

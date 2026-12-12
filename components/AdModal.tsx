@@ -1,6 +1,6 @@
 "use client"
 import React from 'react'
-import { adStartDate, adEndDate, rightsStatus } from '../lib/rights'
+import { adStartDate, adEndDate, rightsStatus, runsFor } from '../lib/rights'
 
 type Props = {
   adInfo: any
@@ -44,7 +44,7 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
   const now = new Date()
   const daysUntilEnd = end ? Math.ceil((end.getTime() - now.getTime()) / MS_PER_DAY) : null
   const adDurationDays = (start && end) ? Math.max(0, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY)) : null
-  const rightsRemaining = rightsStatus(rightsDays, start)?.remaining ?? null
+  const rightsRemaining = rightsStatus(rightsDays, runsFor({}, adInfo))?.remaining ?? null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60" role="dialog" aria-modal="true">

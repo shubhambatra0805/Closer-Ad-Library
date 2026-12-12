@@ -1,7 +1,7 @@
 "use client"
 import React, { useEffect, useState } from 'react'
 import Spinner from './Spinner'
-import { adStartDate, adEndDate, rightsStatus } from '../lib/rights'
+import { adStartDate, adEndDate, rightsStatus, runsFor } from '../lib/rights'
 
 type TrackedAd = {
   id: string
@@ -161,7 +161,7 @@ export default function TrackedAds(): React.ReactElement {
                   const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? info?.snapshot?.page_picture_url ?? ''
                   const start = adStartDate(info)
                   const end = adEndDate(info)
-                  const rightsRemaining = rightsStatus(it.days, start)?.remaining ?? null
+                  const rightsRemaining = rightsStatus(it.days, runsFor({}, info))?.remaining ?? null
 
                   return (
                     <tr key={it.id} className="hover:bg-gray-50 align-top">
@@ -207,7 +207,7 @@ export default function TrackedAds(): React.ReactElement {
               const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? info?.snapshot?.page_picture_url ?? ''
               const start = adStartDate(info)
               const end = adEndDate(info)
-              const rightsRemaining = rightsStatus(it.days, start)?.remaining ?? null
+              const rightsRemaining = rightsStatus(it.days, runsFor({}, info))?.remaining ?? null
 
               return (
                 <div key={it.id} className="bg-gray-50 p-3 rounded">

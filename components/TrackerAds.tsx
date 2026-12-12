@@ -8,7 +8,7 @@ import Dialog from './ui/Dialog'
 import Skeleton from './ui/Skeleton'
 import EmptyState from './ui/EmptyState'
 import { useToast } from './ui/Toast'
-import { firstUseDate, rightsStatus, fmtDate } from '../lib/rights'
+import { rightsStatus, runsFor, type Run } from '../lib/rights'
 import { EditIcon, RefreshIcon, TrashIcon, VideoIcon, ClockIcon, InfoIcon, ArrowRightIcon } from './ui/Icons'
 
 type TrackerAd = {
@@ -22,6 +22,7 @@ type TrackerAd = {
   pageId?: string | null
   liveAdInfo?: any
   lastFetched?: any
+  runs?: Run[] | null
   queryThumbnail?: string | null
 }
 
@@ -33,14 +34,12 @@ type QueryGroup = {
   queryThumbnail?: string | null
   phashes?: any
   days?: number | null
-  firstSeenStart?: string | null
   createdAt?: string | null
   lastRefreshed?: string | null
   stats?: {
     isActive: boolean | null
     rightsRemaining: number | null
     hasExceeded: boolean
-    expiresAt: Date | null
     totalAds: number
   }
 }
@@ -97,14 +96,14 @@ export default function TrackerAds(): React.ReactElement {
             queryId: query.id,
             pageId: query.page_id || null,
             liveAdInfo: ad.liveAdInfo ?? null,
-            lastFetched: ad.lastFetched ?? null
+            lastFetched: ad.lastFetched ?? null,
+            runs: ad.runs ?? null
           })),
           totalAds: realAds.length,
           queryThumbnail: query.thumbnail_url || null,
           phashes: query.response?.phashes || query.response?.query_phashes || 
                    (query.response?.results?.[0]?.ref_phashes) || null,
           days: query.days ?? null,
-          firstSeenStart: query.first_seen_start ?? null,
           createdAt: query.last_queried || query.createdAt || null,
           lastRefreshed: query.last_refreshed || query.last_queried || query.createdAt || null
         }
@@ -303,7 +302,7 @@ export default function TrackerAds(): React.ReactElement {
       if (typeof adInfo?.isActive === 'boolean') anyActive = anyActive === true || adInfo.isActive
     })
     // Same helper as the detail page, so card and detail always agree
-    const rights = rightsStatus(query.days, firstUseDate(query.ads.map(ad => ad.liveAdInfo || ad.adInfo), query.firstSeenStart))
+    const rights = rightsStatus(query.days, query.ads.flatMap(ad => runsFor(ad, ad.liveAdInfo || ad.adInfo)))
     const rightsRemaining = rights?.remaining ?? null
     const hasExceeded = rights?.exceeded ?? false
 
@@ -311,7 +310,6 @@ export default function TrackerAds(): React.ReactElement {
       isActive: anyActive, 
       rightsRemaining, 
       hasExceeded,
-      expiresAt: rights?.expiresAt ?? null,
       totalAds: query.totalAds
     }
   }
@@ -485,7 +483,7 @@ export default function TrackerAds(): React.ReactElement {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">Rights</span>
                       <Badge tone={stats.hasExceeded ? 'danger' : 'success'}>
-                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}{stats.expiresAt && ` · ${stats.hasExceeded ? 'expired' : 'expires'} ${fmtDate(stats.expiresAt)}`}
+                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}
                       </Badge>
                     </div>
                     {usedPct !== null && (

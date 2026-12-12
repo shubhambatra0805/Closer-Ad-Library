@@ -1,4 +1,5 @@
 import { FieldValue } from '@google-cloud/firestore'
+import { updateRuns } from './rights'
 
 // Adds every confirmed match of a query to its tracked_ads subcollection, once per query.
 // `origin` is used to reuse the existing /api/ad/[id] route for ad details.
@@ -35,6 +36,8 @@ export async function autoTrackConfirmed(queryRef: any, queryData: any, origin: 
       addedAt: ex?.addedAt ?? new Date().toISOString(),
       lastFetched: adInfo ? new Date().toISOString() : null,
       liveAdInfo: adInfo,
+      runs: updateRuns(ex?.runs, adInfo, ex?.runsCheckedAt),
+      runsCheckedAt: new Date().toISOString(),
     })
   }
 

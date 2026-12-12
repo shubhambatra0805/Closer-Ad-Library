@@ -12,7 +12,7 @@ import SafeImage from '../../../components/ui/SafeImage'
 import AdRow, { AdRowHeader } from '../../../components/ui/AdRow'
 import { RefreshIcon, VideoIcon } from '../../../components/ui/Icons'
 import { useToast } from '../../../components/ui/Toast'
-import { adStartDate as getAdStartDate, adEndDate, firstUseDate, rightsStatus, fmtDate } from '../../../lib/rights'
+import { adStartDate as getAdStartDate, adEndDate, rightsStatus, runsFor, type Run } from '../../../lib/rights'
 
 type TrackerAd = {
   id: string
@@ -26,6 +26,7 @@ type TrackerAd = {
   liveAdInfo?: any
   lastFetched?: any
   autoTracked?: boolean
+  runs?: Run[] | null
 }
 
 export default function QueryDetailPage(): React.ReactElement {
@@ -43,8 +44,8 @@ export default function QueryDetailPage(): React.ReactElement {
   const [days, setDays] = useState<number | null>(null)
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const [firstUse, setFirstUse] = useState<Date | null>(null)
-  const rights = rightsStatus(days, firstUse)
+  // Every ad's live stretches together: a day counts once even if several ads ran on it
+  const rights = rightsStatus(days, ads.flatMap(a => runsFor(a, a.liveAdInfo || a.adInfo)))
   const queryRightsRemaining = rights?.remaining ?? null
 
   useEffect(() => {
@@ -89,7 +90,8 @@ export default function QueryDetailPage(): React.ReactElement {
         pageId: query.page_id ?? null,
         liveAdInfo: ad.liveAdInfo ?? null,
         lastFetched: ad.lastFetched ?? null,
-        autoTracked: !!ad.autoTracked
+        autoTracked: !!ad.autoTracked,
+        runs: ad.runs ?? null
       }))
 
       // Extract phashes from query response
@@ -114,13 +116,6 @@ export default function QueryDetailPage(): React.ReactElement {
       setPageId(query.page_id ?? null)
       setBrandName(query.brand?.name ?? null)
       setLastRefreshed(query.last_refreshed ?? query.last_queried ?? null)
-
-      const first = firstUseDate(queryAds.map(a => a.liveAdInfo || a.adInfo), query.first_seen_start)
-      setFirstUse(first)
-      // Persist the earliest start so a stopped-and-relaunched ad never resets the rights clock
-      if (first && first.toISOString() !== query.first_seen_start) {
-        void fetch(`/api/queries/${encodeURIComponent(queryId)}`, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ first_seen_start: first.toISOString() }) }).catch(() => {})
-      }
 
       console.log('[QueryDetail] Loaded query:', queryId)
       console.log('[QueryDetail] Found', queryAds.length, 'ads')
@@ -375,7 +370,7 @@ export default function QueryDetailPage(): React.ReactElement {
           value={queryRightsRemaining === null ? '—' : `${Math.abs(queryRightsRemaining)}d`}
           tone={queryRightsRemaining === null ? 'default' : exceeded ? 'danger' : 'success'}
           progress={rightsProgress}
-          hint={!rights ? 'Starts from the earliest ad' : exceeded ? `Expired ${fmtDate(rights.expiresAt)}` : `Expires ${fmtDate(rights.expiresAt)}`}
+          hint={!rights ? 'Counts days the ads are live' : `${rights.used} of ${days} days used · paused days don't count`}
         />
         <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${rows.filter(r => r.isActive === false).length} inactive`} />
       </StatStrip>
