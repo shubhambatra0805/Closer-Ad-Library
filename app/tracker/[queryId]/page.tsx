@@ -8,35 +8,11 @@ import Skeleton from '../../../components/ui/Skeleton'
 import EmptyState from '../../../components/ui/EmptyState'
 import PageHeader, { BackLink } from '../../../components/ui/PageHeader'
 import StatStrip, { StatCell } from '../../../components/ui/StatStrip'
-import CopyableId from '../../../components/ui/CopyableId'
 import SafeImage from '../../../components/ui/SafeImage'
 import AdRow, { AdRowHeader } from '../../../components/ui/AdRow'
 import { RefreshIcon, VideoIcon } from '../../../components/ui/Icons'
 import { useToast } from '../../../components/ui/Toast'
-
-const MS_PER_DAY = 1000 * 60 * 60 * 24
-
-function getAdStartDate(info: any): Date | null {
-  if (info?.startDate) {
-    return new Date(Number(info.startDate) * 1000)
-  }
-
-  if (info?.startDateString) {
-    const parsed = new Date(info.startDateString)
-    return Number.isNaN(parsed.getTime()) ? null : parsed
-  }
-
-  return null
-}
-
-function getRightsRemaining(totalDays: number | null, startDate: Date | null): number | null {
-  if (totalDays === null || startDate === null) {
-    return null
-  }
-
-  const elapsedDays = Math.max(0, Math.round((Date.now() - startDate.getTime()) / MS_PER_DAY))
-  return Math.round(totalDays - elapsedDays)
-}
+import { adStartDate as getAdStartDate, adEndDate, firstUseDate, rightsStatus, fmtDate } from '../../../lib/rights'
 
 type TrackerAd = {
   id: string
@@ -49,6 +25,7 @@ type TrackerAd = {
   pageId?: string | null
   liveAdInfo?: any
   lastFetched?: any
+  autoTracked?: boolean
 }
 
 export default function QueryDetailPage(): React.ReactElement {
@@ -61,13 +38,14 @@ export default function QueryDetailPage(): React.ReactElement {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pageId, setPageId] = useState<string | null>(null)
+  const [brandName, setBrandName] = useState<string | null>(null)
   const [phashes, setPhashes] = useState<any>(null)
   const [days, setDays] = useState<number | null>(null)
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
-  // Oldest ad start (used to calculate rights countdown for the whole card)
-  const [oldestAdStart, setOldestAdStart] = useState<Date | null>(null)
-  const queryRightsRemaining = getRightsRemaining(days, oldestAdStart)
+  const [firstUse, setFirstUse] = useState<Date | null>(null)
+  const rights = rightsStatus(days, firstUse)
+  const queryRightsRemaining = rights?.remaining ?? null
 
   useEffect(() => {
     loadAds()
@@ -110,7 +88,8 @@ export default function QueryDetailPage(): React.ReactElement {
         queryId: query.queryId,
         pageId: query.page_id ?? null,
         liveAdInfo: ad.liveAdInfo ?? null,
-        lastFetched: ad.lastFetched ?? null
+        lastFetched: ad.lastFetched ?? null,
+        autoTracked: !!ad.autoTracked
       }))
 
       // Extract phashes from query response
@@ -127,21 +106,21 @@ export default function QueryDetailPage(): React.ReactElement {
       }
 
       setAds(queryAds)
-      const missing = queryAds.filter(a => !a.adInfo && !a.liveAdInfo)
+      // Auto-tracked ads were just retried server-side by this same GET (lib/autoTrack.ts); refetching here doubled RapidAPI calls
+      const missing = queryAds.filter(a => !a.adInfo && !a.liveAdInfo && !a.autoTracked)
       if (missing.length) void backfillDetails(missing, headers)
       setPhashes(queryPhashes)
       setDays(query.days ?? null)
       setPageId(query.page_id ?? null)
+      setBrandName(query.brand?.name ?? null)
       setLastRefreshed(query.last_refreshed ?? query.last_queried ?? null)
 
-      let earliestTs: number | null = null
-      for (const a of queryAds) {
-        const info = a.liveAdInfo || a.adInfo
-        const startDate = getAdStartDate(info)
-        const ts = startDate ? startDate.getTime() : null
-        if (ts !== null && (!earliestTs || ts < earliestTs)) earliestTs = ts
+      const first = firstUseDate(queryAds.map(a => a.liveAdInfo || a.adInfo), query.first_seen_start)
+      setFirstUse(first)
+      // Persist the earliest start so a stopped-and-relaunched ad never resets the rights clock
+      if (first && first.toISOString() !== query.first_seen_start) {
+        void fetch(`/api/queries/${encodeURIComponent(queryId)}`, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ first_seen_start: first.toISOString() }) }).catch(() => {})
       }
-      setOldestAdStart(earliestTs ? new Date(earliestTs) : null)
 
       console.log('[QueryDetail] Loaded query:', queryId)
       console.log('[QueryDetail] Found', queryAds.length, 'ads')
@@ -347,7 +326,7 @@ export default function QueryDetailPage(): React.ReactElement {
       pageName: info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? '',
       pagePic: info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? '',
       start: getAdStartDate(info),
-      end: getAdStartDate({ startDate: info?.endDate, startDateString: info?.endDateString }),
+      end: adEndDate(info),
       caption: ([info?.snapshot?.title, info?.snapshot?.body?.text, info?.snapshot?.body].find(v => typeof v === 'string' && v.trim() && !v.includes('{{')) ?? null) as string | null,
       // shortcut: Meta ad data rarely carries the IG username, so @handle shows only when one of these fields exists
       handle: (info?.snapshot?.instagram_handle ?? info?.instagramHandle ?? info?.instagram_username ?? null) as string | null,
@@ -356,7 +335,7 @@ export default function QueryDetailPage(): React.ReactElement {
   })
   const brand = rows.find(r => r.pageName)
   const activeCount = rows.filter(r => r.isActive).length
-  const exceeded = queryRightsRemaining !== null && queryRightsRemaining < 0
+  const exceeded = rights?.exceeded ?? false
   const rightsProgress = queryRightsRemaining === null || !days ? null : exceeded ? 100 : (queryRightsRemaining / days) * 100
 
   return (
@@ -374,8 +353,7 @@ export default function QueryDetailPage(): React.ReactElement {
         }
         title={brand?.pageName || 'Query details'}
         meta={<>
-          {pageId && <CopyableId label="Page" value={pageId} />}
-          <CopyableId label="Query" value={queryId} display={`${queryId.slice(0, 16)}…`} />
+          {brandName && <span className="text-slate-500">Brand <span className="font-medium text-slate-700">{brandName}</span></span>}
         </>}
         actions={
           <Button
@@ -397,7 +375,7 @@ export default function QueryDetailPage(): React.ReactElement {
           value={queryRightsRemaining === null ? '—' : `${Math.abs(queryRightsRemaining)}d`}
           tone={queryRightsRemaining === null ? 'default' : exceeded ? 'danger' : 'success'}
           progress={rightsProgress}
-          hint={queryRightsRemaining === null ? 'Starts from the earliest ad' : exceeded ? `Exceeded ${Math.abs(queryRightsRemaining)}d` : `${queryRightsRemaining}d remaining`}
+          hint={!rights ? 'Starts from the earliest ad' : exceeded ? `Expired ${fmtDate(rights.expiresAt)}` : `Expires ${fmtDate(rights.expiresAt)}`}
         />
         <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${rows.filter(r => r.isActive === false).length} inactive`} />
       </StatStrip>

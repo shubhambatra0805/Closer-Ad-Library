@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 
-import { normalizeCloudRunResults, NormalizedResult } from '../lib/normalizeCloudRun'
+import { NormalizedResult } from '../lib/normalizeCloudRun'
 import AdModal from './AdModal'
 import Spinner from './Spinner'
 import Button from './ui/Button'
@@ -408,87 +408,8 @@ export default function VideoQuery(): React.ReactElement {
         console.warn('[VideoQuery] Error updating query metadata:', metaErr)
       }
       
-      // Normalize different possible response shapes into a consistent UI-friendly array
-      const normalized = normalizeCloudRunResults(raw)
-      
-      console.log('[VideoQuery] Normalized results:', normalized.length, 'results')
-      console.log('[VideoQuery] Normalized data:', JSON.stringify(normalized, null, 2))
-      
-      // Filter to results with distance exactly 0
-      const filtered = normalized.filter(r => typeof r.total_distance === 'number' && r.total_distance === 0)
-      
-      console.log('[VideoQuery] Filtered results (distance === 0):', filtered.length, 'results')
-      console.log('[VideoQuery] Filtered data:', JSON.stringify(filtered, null, 2))
-      
-      // Auto-track all results with distance === 0
-      if (filtered.length > 0) {
-        setStatusMessage(`Auto-tracking ${filtered.length} result${filtered.length === 1 ? '' : 's'}...`)
-        
-        try {
-          const tokenModule = await import('../lib/firebaseClient')
-          const token = await tokenModule.getIdToken()
-          const headers: Record<string,string> = { 'content-type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }
-          
-          // Track all ads - fetch full data for each
-          await Promise.all(filtered.map(async (r) => {
-            try {
-              console.log('[VideoQuery] Fetching full data for ad:', r.id)
-              
-              // Fetch ad details from RapidAPI
-              const adResp = await fetch(`/api/ad/${encodeURIComponent(r.id)}`)
-              let adInfo = null
-              let preview = null
-              
-              if (adResp.ok) {
-                const adJson = await adResp.json()
-                adInfo = adJson?.adInfo ?? null
-                preview = adInfo?.snapshot?.videos?.[0]?.video_preview_image_url ?? 
-                         (Array.isArray(adInfo?.snapshot?.videos) ? 
-                          adInfo.snapshot.videos.find((v:any) => v.video_preview_image_url)?.video_preview_image_url : null)
-                console.log('[VideoQuery] Fetched ad data for:', r.id, 'hasAdInfo:', !!adInfo, 'hasPreview:', !!preview)
-              } else {
-                console.warn('[VideoQuery] Failed to fetch ad data for:', r.id)
-              }
-              
-              console.log('[VideoQuery] Auto-tracking ad:', r.id, 'with queryId:', queryId)
-
-              // If we couldn't fetch any useful ad data (no adInfo and no preview),
-              // skip creating a tracked_ad for new queries to avoid empty skeletons.
-              if (!adInfo && !preview) {
-                console.log('[VideoQuery] Skipping tracking for ad (no data):', r.id)
-                return
-              }
-
-              const trackResponse = await fetch(`/api/queries/${encodeURIComponent(queryId)}/track`, { 
-                method: 'POST', 
-                headers, 
-                body: JSON.stringify({ 
-                  adId: r.id, 
-                  adInfo,
-                  preview,
-                  isEmpty: false
-                }) 
-              })
-              
-              if (trackResponse.ok) {
-                console.log('[VideoQuery] Successfully tracked ad:', r.id)
-              } else {
-                console.error('[VideoQuery] Track failed for ad:', r.id, await trackResponse.text())
-              }
-            } catch (trackErr) {
-              console.warn('[VideoQuery] Auto-track failed for', r.id, trackErr)
-            }
-          }))
-        } catch (trackErr) {
-          console.error('[VideoQuery] Tracking failed:', trackErr)
-          // Don't throw - allow redirect even if tracking fails
-        }
-      } else {
-        // No results to track - query card will still appear with 0 ads
-        console.log('[VideoQuery] No results to track for queryId:', queryId)
-      }
-      
-      console.log('[VideoQuery] Auto-tracking complete, redirecting to:', `/tracker/${encodeURIComponent(queryId)}`)
+      // Confirmed matches are tracked server-side (lib/autoTrack.ts) when the tracker page loads; tracking here too fetched each ad twice.
+      console.log('[VideoQuery] Redirecting to:', `/tracker/${encodeURIComponent(queryId)}`)
       
       setStatusMessage('Done - Redirecting to tracker...')
       

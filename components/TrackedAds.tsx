@@ -1,6 +1,7 @@
 "use client"
 import React, { useEffect, useState } from 'react'
 import Spinner from './Spinner'
+import { adStartDate, adEndDate, rightsStatus } from '../lib/rights'
 
 type TrackedAd = {
   id: string
@@ -158,13 +159,9 @@ export default function TrackedAds(): React.ReactElement {
                   const title = info?.snapshot?.title ?? info?.title ?? info?.snapshot?.page_name ?? ''
                   const pageName = info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? title ?? ''
                   const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? info?.snapshot?.page_picture_url ?? ''
-                  const start = info?.startDate ? new Date(info.startDate * 1000) : (info?.startDateString ? new Date(info.startDateString) : null)
-                  const end = info?.endDate ? new Date(info.endDate * 1000) : (info?.endDateString ? new Date(info.endDateString) : null)
-                  const MS_PER_DAY = 1000 * 60 * 60 * 24
-                  const now = new Date()
-                  const daysUntilEnd = end ? Math.ceil((end.getTime() - now.getTime()) / MS_PER_DAY) : null
-                  const adDurationDays = (start && end) ? Math.max(0, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY)) : null
-                  const rightsRemaining = (it.days !== null && adDurationDays !== null) ? Math.round((it.days || 0) - adDurationDays) : null
+                  const start = adStartDate(info)
+                  const end = adEndDate(info)
+                  const rightsRemaining = rightsStatus(it.days, start)?.remaining ?? null
 
                   return (
                     <tr key={it.id} className="hover:bg-gray-50 align-top">
@@ -208,13 +205,9 @@ export default function TrackedAds(): React.ReactElement {
               const title = info?.snapshot?.title ?? info?.title ?? info?.snapshot?.page_name ?? ''
               const pageName = info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? title ?? ''
               const pagePic = info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? info?.snapshot?.page_picture_url ?? ''
-              const start = info?.startDate ? new Date(info.startDate * 1000) : (info?.startDateString ? new Date(info.startDateString) : null)
-              const end = info?.endDate ? new Date(info.endDate * 1000) : (info?.endDateString ? new Date(info.endDateString) : null)
-              const MS_PER_DAY = 1000 * 60 * 60 * 24
-              const now = new Date()
-              const daysUntilEnd = end ? Math.ceil((end.getTime() - now.getTime()) / MS_PER_DAY) : null
-              const adDurationDays = (start && end) ? Math.max(0, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY)) : null
-              const rightsRemaining = (it.days !== null && adDurationDays !== null) ? Math.round((it.days || 0) - adDurationDays) : null
+              const start = adStartDate(info)
+              const end = adEndDate(info)
+              const rightsRemaining = rightsStatus(it.days, start)?.remaining ?? null
 
               return (
                 <div key={it.id} className="bg-gray-50 p-3 rounded">

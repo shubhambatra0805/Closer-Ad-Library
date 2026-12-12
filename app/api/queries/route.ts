@@ -60,9 +60,13 @@ export async function GET(request: Request) {
         id: adDoc.id
       }))
       
-      items.push({ 
-        id: doc.id, 
+      // Cloud Run writes some dates as Firestore Timestamps, the app writes ISO strings; send ISO so the UI never shows "Invalid Date"
+      const iso = (v: any) => (typeof v?.toDate === 'function' ? v.toDate().toISOString() : v)
+      items.push({
+        id: doc.id,
         ...data,
+        last_queried: iso(data.last_queried),
+        last_refreshed: iso(data.last_refreshed),
         tracked_ads: trackedAds
       })
     }

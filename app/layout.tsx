@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Set theme before first paint so there's no light flash in dark mode */}
-        <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.theme;if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}` }} />
+        {/* <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.theme;if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}` }} /> */}
       </head>
       <body className="antialiased font-sans bg-slate-50 text-slate-900 h-screen overflow-hidden">
         <ToastProvider>

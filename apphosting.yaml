@@ -1,0 +1,53 @@
+# Firebase App Hosting config. Secrets live in Cloud Secret Manager (set with `firebase apphosting:secrets:set`).
+runConfig:
+  minInstances: 0 # scale to zero: no cost while idle (first request after idle takes a few seconds)
+  maxInstances: 2 # caps the bill if traffic or a bot spikes
+  cpu: 1
+  memoryMiB: 512
+  concurrency: 80
+
+env:
+  # Firebase client config is public by design; must be available at build time for the browser bundle
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    secret: firebaseApiKey
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    secret: firebaseAppId
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: closer-ad-library-dev.firebaseapp.com
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: closer-ad-library-dev
+    availability: [BUILD, RUNTIME]
+
+  - variable: GOOGLE_CLOUD_PROJECT
+    value: closer-ad-library-dev
+  - variable: FIRESTORE_PROJECT_ID
+    value: closer-video-similarity
+  - variable: FIRESTORE_COLLECTION
+    value: queries
+  - variable: TRACKED_ADS_COLLECTION
+    value: tracked_ads
+  - variable: UPLOAD_BUCKET
+    value: closer-query-prod-66671
+  - variable: USE_MOCK
+    value: "false"
+  - variable: CLOUD_RUN_URL
+    value: https://face-query-810614481902.us-central1.run.app
+  - variable: BRAND_FETCHER_URL
+    value: https://brands-face-query-prod-810614481902.us-central1.run.app/search
+
+  # Server secrets
+  - variable: NEXT_SA_KEY # data is in another project (closer-video-similarity), so the key is still needed
+    secret: nextSaKey
+  - variable: RAPIDAPI_KEY
+    secret: rapidApiKey
+  - variable: ROCKET_API_TOKEN
+    secret: rocketApiToken
+  - variable: META_ACCESS_TOKEN
+    secret: metaAccessToken
+  - variable: META_BUSINESS_ID
+    secret: metaBusinessId
+  - variable: META_IG_USER_ID
+    secret: metaIgUserId

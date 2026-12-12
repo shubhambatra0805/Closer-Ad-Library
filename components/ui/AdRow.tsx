@@ -34,7 +34,7 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
 export default function AdRow({ adId, url, preview, caption, pageName, handle, pagePic, startDate, endDate, isActive, children }: Props) {
   const until = isActive === false ? endDate : null
   const daysLive = startDate ? Math.max(0, Math.round(((until ?? new Date()).getTime() - startDate.getTime()) / 86400000)) : null
-  const status = <Badge tone={isActive ? 'glass' : 'neutral'} dot>{isActive === null ? 'Unknown' : isActive ? 'Live' : 'Ended'}</Badge>
+  const status = <Badge tone={isActive ? 'concave' : 'concaveMuted'} dot>{isActive === null ? 'Unknown' : isActive ? 'Live' : 'Ended'}</Badge>
   const initial = (pageName || '?').charAt(0).toUpperCase()
   const shortId = adId.length > 12 ? `${adId.slice(0, 4)}…${adId.slice(-4)}` : adId
 

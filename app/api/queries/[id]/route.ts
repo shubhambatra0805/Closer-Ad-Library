@@ -78,9 +78,13 @@ export async function GET(
       id: doc.id
     }))
 
+    // Cloud Run may write Timestamps; the UI expects ISO strings
+    const iso = (v: any) => (typeof v?.toDate === 'function' ? v.toDate().toISOString() : v)
     return NextResponse.json({
       queryId,
       ...queryData,
+      last_queried: iso(queryData?.last_queried),
+      last_refreshed: iso(queryData?.last_refreshed),
       tracked_ads: trackedAds
     })
   } catch (err: any) {
@@ -164,6 +168,15 @@ export async function PATCH(
 
     if (!queryDoc.exists) {
       return NextResponse.json({ message: 'Query not found' }, { status: 404 })
+    }
+
+    // Rights clock start: only ever moves earlier, and doesn't count as a user query (no last_queried bump)
+    if (body.first_seen_start !== undefined) {
+      const next = new Date(body.first_seen_start)
+      if (Number.isNaN(next.getTime())) return NextResponse.json({ message: 'Invalid first_seen_start' }, { status: 400 })
+      const stored = queryDoc.data()?.first_seen_start
+      if (!stored || next < new Date(stored)) await queryRef.update({ first_seen_start: next.toISOString() })
+      return NextResponse.json({ success: true, queryId })
     }
 
     // Prepare update data - only include provided fields

@@ -11,7 +11,8 @@ export async function getIdTokenClient(audience: string) {
   const saKey = process.env.NEXT_SA_KEY
   if (saKey) {
     try {
-      const credentials = JSON.parse(saKey)
+      // Key may be raw JSON or base64 (as in .env.local); without this, Vercel falls back to ADC and hangs on the metadata server
+      const credentials = JSON.parse(saKey.trim().startsWith('{') ? saKey : Buffer.from(saKey, 'base64').toString('utf8'))
       opts.credentials = credentials
       console.log('[getIdToken] Using service account:', credentials.client_email || 'unknown')
     } catch (err) {
