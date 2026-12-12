@@ -1,5 +1,6 @@
 "use client"
 import React from 'react'
+import { adStartDate, adEndDate, rightsStatus } from '../lib/rights'
 
 type Props = {
   adInfo: any
@@ -18,8 +19,8 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
   const link = snapshot.link_url ?? adInfo?.url ?? ''
   const videos = Array.isArray(snapshot.videos) ? snapshot.videos : []
   const images = Array.isArray(snapshot.images) ? snapshot.images : []
-  const start = adInfo?.startDate ? new Date(adInfo.startDate * 1000) : (adInfo?.startDateString ? new Date(adInfo.startDateString) : null)
-  const end = adInfo?.endDate ? new Date(adInfo.endDate * 1000) : (adInfo?.endDateString ? new Date(adInfo.endDateString) : null)
+  const start = adStartDate(adInfo)
+  const end = adEndDate(adInfo)
 
   const [transcript, setTranscript] = React.useState<string | null>(null)
   const [transcriptLoading, setTranscriptLoading] = React.useState(false)
@@ -43,7 +44,7 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
   const now = new Date()
   const daysUntilEnd = end ? Math.ceil((end.getTime() - now.getTime()) / MS_PER_DAY) : null
   const adDurationDays = (start && end) ? Math.max(0, Math.round((end.getTime() - start.getTime()) / MS_PER_DAY)) : null
-  const rightsRemaining = (rightsDays !== null && adDurationDays !== null) ? Math.round((rightsDays || 0) - adDurationDays) : null
+  const rightsRemaining = rightsStatus(rightsDays, start)?.remaining ?? null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60" role="dialog" aria-modal="true">

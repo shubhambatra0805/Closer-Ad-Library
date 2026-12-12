@@ -8,6 +8,7 @@ import Dialog from './ui/Dialog'
 import Skeleton from './ui/Skeleton'
 import EmptyState from './ui/EmptyState'
 import { useToast } from './ui/Toast'
+import { firstUseDate, rightsStatus, fmtDate } from '../lib/rights'
 import { EditIcon, RefreshIcon, TrashIcon, VideoIcon, ClockIcon, InfoIcon, ArrowRightIcon } from './ui/Icons'
 
 type TrackerAd = {
@@ -32,12 +33,14 @@ type QueryGroup = {
   queryThumbnail?: string | null
   phashes?: any
   days?: number | null
+  firstSeenStart?: string | null
   createdAt?: string | null
   lastRefreshed?: string | null
   stats?: {
     isActive: boolean | null
     rightsRemaining: number | null
     hasExceeded: boolean
+    expiresAt: Date | null
     totalAds: number
   }
 }
@@ -101,6 +104,7 @@ export default function TrackerAds(): React.ReactElement {
           phashes: query.response?.phashes || query.response?.query_phashes || 
                    (query.response?.results?.[0]?.ref_phashes) || null,
           days: query.days ?? null,
+          firstSeenStart: query.first_seen_start ?? null,
           createdAt: query.last_queried || query.createdAt || null,
           lastRefreshed: query.last_refreshed || query.last_queried || query.createdAt || null
         }
@@ -294,54 +298,20 @@ export default function TrackerAds(): React.ReactElement {
   const calculateQueryStats = (query: QueryGroup) => {
     // null = no ad has reported a status yet, so we show no badge rather than a false "Inactive"
     let anyActive: boolean | null = null
-    let earliestStart: Date | null = null
-    let latestEnd: Date | null = null
-    // per-ad totalDays removed — rights now use card-level `query.days`
-    
     query.ads.forEach(ad => {
-      // Same source as the detail page, so card and detail always agree
       const adInfo = ad.liveAdInfo || ad.adInfo
-
-      if (!adInfo) return
-
-      // Check isActive key
-      if (typeof adInfo.isActive === 'boolean') anyActive = anyActive === true || adInfo.isActive
-
-      // Track earliest start and latest end
-      const start = adInfo?.startDate ? new Date(adInfo.startDate * 1000) : (adInfo?.startDateString ? new Date(adInfo.startDateString) : null)
-      const end = adInfo?.endDate ? new Date(adInfo.endDate * 1000) : (adInfo?.endDateString ? new Date(adInfo.endDateString) : null)
-
-      if (start && (!earliestStart || start < earliestStart)) {
-        earliestStart = start
-      }
-      if (end && (!latestEnd || end > latestEnd)) {
-        latestEnd = end
-      }
-      
-        // Do NOT sum per-ad days — use the single card-level `query.days` value instead
+      if (typeof adInfo?.isActive === 'boolean') anyActive = anyActive === true || adInfo.isActive
     })
-    
-    const MS_PER_DAY = 1000 * 60 * 60 * 24
-    // If we have an earliest start, compute elapsed days since that start (rights counting begins from oldest ad start)
-    const elapsedSinceEarliest = earliestStart ? Math.max(0, Math.round((Date.now() - earliestStart.getTime()) / MS_PER_DAY)) : null
+    // Same helper as the detail page, so card and detail always agree
+    const rights = rightsStatus(query.days, firstUseDate(query.ads.map(ad => ad.liveAdInfo || ad.adInfo), query.firstSeenStart))
+    const rightsRemaining = rights?.remaining ?? null
+    const hasExceeded = rights?.exceeded ?? false
 
-    // Use the card-level days (query.days) as the single rights amount
-    const totalDays = (query.days ?? 0)
-
-    // Compute rights remaining as: card-level days - elapsed days since oldest ad start
-    const rightsRemaining = (totalDays > 0 && elapsedSinceEarliest !== null) ? Math.round(totalDays - elapsedSinceEarliest) : null
-
-    // For debugging, log how rights were computed (dev-only)
-    if (process.env.NODE_ENV === 'development') {
-      console.log('[calculateQueryStats] queryId=', query.queryId, 'cardDays=', totalDays, 'elapsedDays=', elapsedSinceEarliest, 'rightsRemaining=', rightsRemaining)
-    }
-    
-    const hasExceeded = rightsRemaining !== null && rightsRemaining < 0
-    
     return { 
       isActive: anyActive, 
       rightsRemaining, 
       hasExceeded,
+      expiresAt: rights?.expiresAt ?? null,
       totalAds: query.totalAds
     }
   }
@@ -515,7 +485,7 @@ export default function TrackerAds(): React.ReactElement {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-slate-500">Rights</span>
                       <Badge tone={stats.hasExceeded ? 'danger' : 'success'}>
-                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}
+                        {stats.hasExceeded ? `Exceeded ${Math.abs(stats.rightsRemaining)}d` : `${stats.rightsRemaining}d remaining`}{stats.expiresAt && ` · ${stats.hasExceeded ? 'expired' : 'expires'} ${fmtDate(stats.expiresAt)}`}
                       </Badge>
                     </div>
                     {usedPct !== null && (
