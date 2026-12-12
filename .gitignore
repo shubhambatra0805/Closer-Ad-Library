@@ -8,3 +8,5 @@ face-query-sa-key.json
 # runtime artifacts
 logs/
 data/
+.vercel
+.env*
