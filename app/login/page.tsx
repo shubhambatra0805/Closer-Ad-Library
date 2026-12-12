@@ -93,13 +93,21 @@ export default function LoginPage(): React.ReactElement {
   }, [])
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-indigo-50">
-      <div className="bg-white p-8 rounded shadow text-center">
-        <h1 className="text-xl font-semibold mb-4">Sign in</h1>
-        <p className="text-sm text-gray-600 mb-4">You must sign in to access this site.</p>
-        <AuthButton />
-        {processing && <div className="mt-3 text-sm text-gray-500 flex items-center gap-2"><Spinner className="h-4 w-4 text-gray-500" /> Processing sign-in…</div>}
-        {message && <div className="mt-3 text-sm text-red-600">{message}</div>}
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#E6F1FB] px-4 dark:bg-[#031a33]">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-36 -top-44 h-[620px] w-[620px] rounded-full bg-[#85B7EB] opacity-60 dark:bg-[#185FA5] dark:opacity-75 blur-[110px]" />
+        <div className="absolute -right-40 top-[20%] h-[560px] w-[560px] rounded-full bg-[#9FE1CB] opacity-60 dark:bg-[#1D9E75] dark:opacity-55 blur-[110px]" />
+        <div className="absolute -bottom-56 left-[18%] h-[520px] w-[520px] rounded-full bg-[#B5D4F4] opacity-70 dark:bg-[#5DCAA5] dark:opacity-40 blur-[110px]" />
+        <div className="absolute bottom-[10%] right-[30%] h-[360px] w-[360px] rounded-full bg-[#B5D4F4] opacity-40 dark:bg-[#378ADD] dark:opacity-35 blur-[110px]" />
+      </div>
+      <div className="relative w-full max-w-[380px] rounded-[20px] border border-[#ffffff]/90 bg-[#ffffff]/65 px-9 pb-10 pt-11 text-center text-[#0f172a] shadow-[0_30px_80px_rgba(16,40,80,0.15)] dark:border-[#ffffff]/20 dark:bg-[#ffffff]/10 dark:text-[#ffffff] dark:shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+        <div aria-hidden="true" className="mx-auto mb-4 flex h-[52px] w-[52px] items-center justify-center rounded-[14px] bg-gradient-to-br from-[#378ADD] to-[#1D9E75] text-2xl font-semibold text-[#fff]">C</div>
+        <h1 className="text-[22px] font-semibold tracking-tight">Closer Ad Library</h1>
+        <p className="mb-8 mt-1.5 text-[15px] text-[#0f172a]/70 dark:text-[#ffffff]/70">Welcome back</p>
+        {processing
+          ? <div className="flex h-12 items-center justify-center gap-2 text-sm opacity-80"><Spinner className="h-4 w-4" /> Signing you in…</div>
+          : <AuthButton variant="google" />}
+        {message && <div role="alert" className="mt-3 text-sm text-[#b91c1c] dark:text-[#fca5a5]">{message}</div>}
       </div>
     </div>
   )

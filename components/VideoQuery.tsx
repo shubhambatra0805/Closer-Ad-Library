@@ -103,8 +103,16 @@ export default function VideoQuery(): React.ReactElement {
           video.addEventListener('loadeddata', onloaded, { once: true })
           video.addEventListener('error', onerror, { once: true })
         })
-        // Draw the first available frame (avoid programmatic seeking which
-        // can cause extra blob range requests and "file not found" errors)
+        // Frame 0 is often black (fade-in), so seek a little into the video first.
+        // The blob URL stays valid until finally{}, so seeking is safe here.
+        const target = Math.min(1, (video.duration || 0) / 2)
+        if (target > 0) {
+          await new Promise<void>((resolve) => {
+            video.addEventListener('seeked', () => resolve(), { once: true })
+            video.addEventListener('error', () => resolve(), { once: true })
+            video.currentTime = target
+          })
+        }
         const canvas = document.createElement('canvas')
         canvas.width = video.videoWidth || 320
         canvas.height = video.videoHeight || 180
@@ -859,7 +867,7 @@ export default function VideoQuery(): React.ReactElement {
     <div>
       <PageHeader
         title="Track New Video"
-        meta={<span className="text-sm text-slate-500">Upload Video to Track Ad Usage — upload a video, provide an Instagram reel URL, or use a Google Drive link. We'll scan active ads to see if it's being used.</span>}
+        meta={<span className="text-sm text-slate-500">Add a video file, an Instagram reel link, or a Google Drive link. We'll check it against live ads to find where it's running.</span>}
       />
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <form onSubmit={submit}>

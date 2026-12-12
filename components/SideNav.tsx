@@ -11,8 +11,9 @@ const navItems = [
   { href: '/adcode-check', label: 'Ad Code Checker', Icon: SearchIcon },
 ]
 
-export default function SideNav(): React.ReactElement {
+export default function SideNav(): React.ReactElement | null {
   const pathname = usePathname()
+  if (pathname === '/login') return null
   const isActive = (href: string) => href === '/' ? pathname === '/' : pathname?.startsWith(href)
   const cls = (active: boolean) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${active ? 'bg-primary-50 text-primary-600' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`
 
