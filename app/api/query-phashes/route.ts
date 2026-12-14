@@ -1,7 +1,10 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import { getIdTokenClient } from '../../../lib/getIdToken'
 
 export async function POST(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const body = await req.json()
     const phashes = body.phashes

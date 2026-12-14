@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import fs from 'fs'
 import path from 'path'
 import { NextResponse } from 'next/server'
@@ -41,6 +42,8 @@ async function parseFormData(req: Request) {
 
 
 export async function POST(request: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     if (!process.env.CLOUD_RUN_URL) {
       return NextResponse.json({ message: 'Server misconfigured: CLOUD_RUN_URL not set' }, { status: 500 })
@@ -50,6 +53,12 @@ export async function POST(request: Request) {
     const contentType = request.headers.get('content-type') || ''
     if (!contentType.includes('multipart/form-data')) {
       return NextResponse.json({ message: 'Content-Type must be multipart/form-data' }, { status: 400 })
+    }
+
+    // Reject before parsing: formData() buffers the whole body in memory
+    const bodyLen = Number(request.headers.get('content-length') || NaN)
+    if (!(bodyLen <= MAX_FILE_SIZE + 1024 * 1024)) {
+      return NextResponse.json({ message: `File too large or missing Content-Length. Max is ${MAX_FILE_SIZE} bytes` }, { status: 413 })
     }
 
     const { files, fields } = await parseFormData(request)

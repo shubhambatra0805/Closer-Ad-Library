@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import { getIdTokenClient } from '../../../lib/getIdToken'
 
@@ -9,6 +10,8 @@ function sleep(ms: number) {
 }
 
 export async function GET(request: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const url = new URL(request.url)
     const q = url.searchParams.get('query') || url.searchParams.get('q')

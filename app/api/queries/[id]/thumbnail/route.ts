@@ -90,6 +90,8 @@ export async function GET(request: Request, context: { params: { id: string } | 
     if (!match) return NextResponse.json({ message: 'Invalid thumbnail path' }, { status: 400 })
     const bucket = match[1]
     const name = match[2]
+    // Only our own query thumbnails: never sign or download arbitrary objects
+    if (!thumb.startsWith("gs://") || bucket !== process.env.UPLOAD_BUCKET || !name.startsWith("thumbnails/")) return NextResponse.json({ message: "Invalid thumbnail path" }, { status: 400 })
 
     // Generate signed URL without Storage SDK
     if (!process.env.NEXT_SA_KEY) {

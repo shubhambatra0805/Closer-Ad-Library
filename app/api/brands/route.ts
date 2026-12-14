@@ -1,16 +1,14 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import { getIdTokenClient } from '../../../lib/getIdToken'
-
-type BrandPayload = {
-  name?: string
-  page_id?: string
-  ig_username?: string | null
-}
+import { pickBrand } from '../../../lib/brand'
 
 export async function POST(request: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
-    const body = await request.json().catch(() => ({})) as BrandPayload
-    if (!body?.name && !body?.page_id) {
+    const body = pickBrand(await request.json().catch(() => ({})))
+    if (!body) {
       return NextResponse.json({ message: 'Missing brand name or page_id' }, { status: 400 })
     }
 
@@ -38,6 +36,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   // For convenience, forward to underlying search implementation
   try {
     const url = new URL(request.url)

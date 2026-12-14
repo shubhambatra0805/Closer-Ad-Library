@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import * as crypto from 'crypto'
 
@@ -104,6 +105,9 @@ async function updateJob(docRef: FirebaseFirestore.DocumentReference, data: Reco
 }
 
 export async function POST(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  let uid: string
+  try { uid = await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   let jobId = ''
   try {
     const body = await req.json()
@@ -114,6 +118,7 @@ export async function POST(req: Request) {
     const docRef = firestore.collection('drive_imports').doc(jobId)
     const jobSnap = await docRef.get()
     if (!jobSnap.exists) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
+    if (jobSnap.data()?.uid !== uid) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
 
     const job = jobSnap.data() || {}
     if (job.status === 'done' && job.gcsPath) {
@@ -165,7 +170,7 @@ export async function POST(req: Request) {
     const extMatch = originalName.match(/\.[A-Za-z0-9]+$/)
     const ext = extMatch ? extMatch[0] : '.mp4'
 
-    const filename = `drive-${fileId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`
+    const filename = `uploads/drive-${fileId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`
     const contentTypeHeader = res.headers.get('content-type') || 'video/mp4'
 
     const bucketName = process.env.UPLOAD_BUCKET

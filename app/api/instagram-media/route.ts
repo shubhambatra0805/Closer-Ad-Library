@@ -1,12 +1,13 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import { extractShortcodeFromUrl } from '../../../utils/extractShortcode'
-import * as fs from 'fs'
-import * as path from 'path'
 
 const ROCKETAPI_KEY = process.env.ROCKET_API_TOKEN
 const ROCKETAPI_BASE = 'https://v1.rocketapi.io/instagram/media'
 
 export async function POST(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const body = await req.json()
     const { url } = body
@@ -76,31 +77,11 @@ export async function POST(req: Request) {
     const mediaInfo = await infoResponse.json()
     console.log('[instagram-media] Got media info successfully')
 
-    // Step 4: Save response to JSON file
-    const dataDir = path.join(process.cwd(), 'data')
-    const filename = `instagram-media-${shortcode}-${Date.now()}.json`
-    const filePath = path.join(dataDir, filename)
-
-    try {
-      // Create data directory if it doesn't exist
-      if (!fs.existsSync(dataDir)) {
-        fs.mkdirSync(dataDir, { recursive: true })
-      }
-
-      // Write the media info to file
-      fs.writeFileSync(filePath, JSON.stringify(mediaInfo, null, 2))
-      console.log('[instagram-media] Saved media info to:', filePath)
-    } catch (fileError) {
-      console.error('[instagram-media] Failed to save file:', fileError)
-      // Don't fail the request if file saving fails
-    }
-
     return NextResponse.json({
       success: true,
       shortcode,
       mediaId: idData.id,
-      mediaInfo,
-      savedTo: filename
+      mediaInfo
     })
 
   } catch (error: any) {

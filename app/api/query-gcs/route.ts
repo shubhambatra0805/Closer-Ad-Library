@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { queryAdWithGcs } from '../../actions/queryAd'
 import { getIdTokenClient } from '../../../lib/getIdToken'
+import { pickBrand } from '../../../lib/brand'
 // Lazy-load heavy GCP clients inside the handler to avoid executing their
 // module initialization (which may enumerate getters) at build time.
 let storage: any
@@ -73,13 +74,15 @@ export async function POST(req: Request) {
     if (!match) return NextResponse.json({ message: 'Invalid gcsPath format' }, { status: 400 })
     const bucketName = match[1]
     const objectName = match[2]
+    // Cloud Run downloads and then deletes this object, so only accept our own fresh uploads
+    if (!gcsPath.startsWith("gs://") || bucketName !== process.env.UPLOAD_BUCKET || !objectName.startsWith("uploads/")) return NextResponse.json({ message: "Invalid gcsPath" }, { status: 400 })
 
     try {
       
       // If a brand was selected client-side, forward it to the search service /brands endpoint
-      const brand = body?.brand
+      const brand = pickBrand(body?.brand)
       let brandRegistration: any = null
-      if (brand && (brand.name || brand.page_id)) {
+      if (brand) {
         try {
           const searchUrl = process.env.BRAND_FETCHER_URL || process.env.CLOUD_RUN_SEARCH_URL || 'https://brands-face-query-prod-810614481902.us-central1.run.app/search'
           const brandsUrl = searchUrl.replace(/\/search$/, '') + '/brands'
@@ -132,6 +135,7 @@ export async function POST(req: Request) {
                 if (m) {
                   const bucket = m[1]
                   const name = m[2]
+                  if (bucket !== process.env.UPLOAD_BUCKET || !name.startsWith("thumbnails/")) throw new Error("Unexpected thumbnail path")
                   const storage = await createStorageClient()
                   const file = storage.bucket(bucket).file(name)
                   const [contents] = await file.download()

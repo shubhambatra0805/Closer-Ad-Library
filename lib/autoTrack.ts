@@ -2,9 +2,12 @@ import { FieldValue } from '@google-cloud/firestore'
 import { updateRuns } from './rights'
 
 // Adds every confirmed match of a query to its tracked_ads subcollection, once per query.
-// `origin` is used to reuse the existing /api/ad/[id] route for ad details.
+// Calls this server's own /api/ad/[id] route for ad details, on a fixed local address:
+// an origin taken from the request's Host header would let a caller point the fetch anywhere.
 // `cookie` is forwarded so the auth middleware doesn't redirect the internal call to /login.
-export async function autoTrackConfirmed(queryRef: any, queryData: any, origin: string, cookie: string | null) {
+const SELF_ORIGIN = process.env.INTERNAL_ORIGIN || `http://127.0.0.1:${process.env.PORT || 3000}`
+
+export async function autoTrackConfirmed(queryRef: any, queryData: any, cookie: string | null) {
   if (!queryData) return
   const results: any[] = queryData.response?.results ?? []
   const confirmed = results.filter(r => r?.confirmed_match && r?.ad_id)
@@ -18,7 +21,7 @@ export async function autoTrackConfirmed(queryRef: any, queryData: any, origin: 
     if (queryData.auto_tracked ? !needsDetails : !!ex && !needsDetails) continue
     let adInfo: any = null
     try {
-      const resp = await fetch(`${origin}/api/ad/${encodeURIComponent(adId)}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' })
+      const resp = await fetch(`${SELF_ORIGIN}/api/ad/${encodeURIComponent(adId)}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' })
       if (resp.ok) adInfo = (await resp.json())?.adInfo ?? null
     } catch (e) {
       console.warn('autoTrack: ad info fetch failed for', adId, e)

@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import * as crypto from 'crypto'
 
@@ -31,6 +32,9 @@ async function getFirestore() {
 }
 
 export async function POST(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  let uid: string
+  try { uid = await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const body = await req.json()
     const driveUrl = String(body?.driveUrl || '').trim()
@@ -42,6 +46,7 @@ export async function POST(req: Request) {
 
     await firestore.collection('drive_imports').doc(jobId).set({
       jobId,
+      uid,
       driveUrl,
       status: 'queued',
       stage: 'queued',

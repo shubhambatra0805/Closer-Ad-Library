@@ -69,7 +69,7 @@ export async function GET(
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
     }
 
-    try { await autoTrackConfirmed(queryRef, queryData, req.nextUrl.origin, req.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', queryId, e) }
+    try { await autoTrackConfirmed(queryRef, queryData, req.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', queryId, e) }
 
     // Get tracked ads from subcollection
     const trackedAdsSnapshot = await queryRef.collection('tracked_ads').get()
@@ -168,6 +168,14 @@ export async function PATCH(
 
     if (!queryDoc.exists) {
       return NextResponse.json({ message: 'Query not found' }, { status: 404 })
+    }
+    if (queryDoc.data()?.uid !== uid) {
+      return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
+    }
+    // Thumbnail routes sign/download gs:// paths, so only accept displayable images here
+    if (body.thumbnail_url !== undefined && body.thumbnail_url !== null &&
+        !(typeof body.thumbnail_url === 'string' && /^(data:image\/|https:\/\/)/.test(body.thumbnail_url))) {
+      return NextResponse.json({ message: 'Invalid thumbnail_url' }, { status: 400 })
     }
 
     // Prepare update data - only include provided fields

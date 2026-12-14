@@ -1,6 +1,9 @@
+import { getUidFromAuthHeader } from '../../../../lib/firebaseAdmin'
 import fs from 'fs/promises'
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> | { id: string } }) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const { id } = (typeof params === 'object' && 'then' in params) ? await params as { id: string } : params as { id: string }
     if (!id) return new Response(JSON.stringify({ message: 'Missing ad ID' }), { status: 400 })

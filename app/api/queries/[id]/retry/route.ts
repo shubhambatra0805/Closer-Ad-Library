@@ -52,8 +52,9 @@ export async function POST(request: Request, context: { params: { id: string } |
     if (data?.uid !== uid) return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
 
     const body = await request.json()
-    // Allow body to provide query_id or default to id
-    const query_id = body?.query_id ?? id
+    // Only the id whose ownership was checked above may be retried
+    if (body?.query_id != null && body.query_id !== id) return NextResponse.json({ message: 'query_id does not match path id' }, { status: 400 })
+    const query_id = id
 
     if (!process.env.CLOUD_RUN_URL) return NextResponse.json({ message: 'Server misconfigured: CLOUD_RUN_URL not set' }, { status: 500 })
     const audience = process.env.CLOUD_RUN_URL

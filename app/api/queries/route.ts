@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     // Fetch each query with its tracked ads from subcollection
     for (const doc of snapshot.docs) {
       const data = doc.data()
-      try { await autoTrackConfirmed(doc.ref, data, new URL(request.url).origin, request.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', doc.id, e) }
+      try { await autoTrackConfirmed(doc.ref, data, request.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', doc.id, e) }
       
       // Get tracked ads from subcollection
       const trackedAdsSnapshot = await firestore.collection(COLLECTION).doc(doc.id).collection('tracked_ads').get()

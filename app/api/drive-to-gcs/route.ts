@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 import * as crypto from 'crypto'
 
@@ -67,7 +68,20 @@ function parseFilenameFromDisposition(headerValue: string | null): string | null
   return filename && filename[1] ? filename[1] : null
 }
 
+function byteLimit(max: number) {
+  let n = 0
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      n += chunk.byteLength
+      if (n > max) throw new Error('File exceeds max size (500MB). Please upload a smaller video.')
+      controller.enqueue(chunk)
+    }
+  })
+}
+
 export async function POST(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const body = await req.json()
     const driveUrl = String(body?.driveUrl || '').trim()
@@ -127,8 +141,10 @@ export async function POST(req: Request) {
         'Content-Type': contentTypeHeader,
         Authorization: `Bearer ${accessToken}`
       },
-      body: res.body as any
-    })
+      // Content-Length can be missing or wrong, so count the bytes as they stream
+      body: res.body.pipeThrough(byteLimit(MAX_FILE_BYTES)),
+      duplex: 'half'
+    } as RequestInit)
 
     if (!uploadRes.ok) {
       const errText = await uploadRes.text()

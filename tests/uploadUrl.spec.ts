@@ -29,6 +29,6 @@ describe('upload-url route', () => {
     const res = await POST(req as any)
     const json = await (res as any).json()
     expect(json.uploadUrl).toBe('https://signed.upload/url')
-    expect(json.gcsPath).toBe('gs://test-bucket/test.mp4')
+    expect(json.gcsPath).toMatch(/^gs:\/\/test-bucket\/uploads\/[0-9a-f-]{36}\.mp4$/)
   })
 })

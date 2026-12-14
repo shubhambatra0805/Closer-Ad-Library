@@ -58,7 +58,7 @@ export default function GcsUploader(): React.ReactElement {
     try {
       const res = await fetch('/api/upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: file.name, contentType: file.type || 'video/mp4' }) })
       if (!res.ok) throw new Error(`Upload URL request failed: ${res.status}`)
-      const { uploadUrl, gcsPath } = await res.json()
+      const { uploadUrl, gcsPath, uploadHeaders } = await res.json()
       setGcsPath(gcsPath)
       setStatus('Uploading file...')
       // PUT with XHR to support progress
@@ -67,6 +67,7 @@ export default function GcsUploader(): React.ReactElement {
         xhrRef.current = xhr
         xhr.open('PUT', uploadUrl)
         xhr.setRequestHeader('Content-Type', file.type || 'video/mp4')
+        for (const [k, v] of Object.entries(uploadHeaders ?? {})) xhr.setRequestHeader(k, String(v))
         xhr.upload.onprogress = (ev) => {
           if (ev.lengthComputable) setProgress(Math.round((ev.loaded / ev.total) * 100))
         }

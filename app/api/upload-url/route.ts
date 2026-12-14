@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getEmailFromAuthHeader } from '../../../lib/firebaseAdmin'
+import { randomUUID } from "crypto"
 
 if (!process.env.UPLOAD_BUCKET) {
   console.warn('UPLOAD_BUCKET not set — upload-url route will fail without this env var')
@@ -62,20 +63,26 @@ export async function POST(request: Request) {
 
     const bucketName = process.env.UPLOAD_BUCKET
     const storage = await createStorageClient()
-    const file = storage.bucket(bucketName).file(filename)
+    // Server-chosen unique name: same-named uploads from different users must not overwrite each other
+    const ext = filename.match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? ".mp4"
+    const objectName = `uploads/${randomUUID()}${ext}`
+    const file = storage.bucket(bucketName).file(objectName)
     const expires = Date.now() + 15 * 60 * 1000
 
+    // GCS rejects a PUT larger than this; the client must send the same header
+    const uploadHeaders = { 'x-goog-content-length-range': `0,${parseInt(process.env.MAX_FILE_BYTES || '500000000', 10)}` }
     const [uploadUrl] = await file.getSignedUrl({
       version: 'v4',
       action: 'write',
       expires,
       contentType,
+      extensionHeaders: uploadHeaders,
     })
 
-    const gcsPath = `gs://${bucketName}/${filename}`
+    const gcsPath = `gs://${bucketName}/${objectName}`
 
     console.log('[upload-url] Generated signed URL for:', filename)
-    return NextResponse.json({ uploadUrl, gcsPath })
+    return NextResponse.json({ uploadUrl, gcsPath, uploadHeaders })
   } catch (err: any) {
     console.error('Error generating upload URL', err)
     const details = err?.message || String(err)

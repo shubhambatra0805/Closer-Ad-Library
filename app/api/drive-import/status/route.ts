@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
 
 export const runtime = 'nodejs'
@@ -30,6 +31,9 @@ async function getFirestore() {
 }
 
 export async function GET(req: Request) {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  let uid: string
+  try { uid = await getUidFromAuthHeader(req.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const url = new URL(req.url)
     const jobId = String(url.searchParams.get('jobId') || '').trim()
@@ -38,6 +42,7 @@ export async function GET(req: Request) {
     const firestore = await getFirestore()
     const doc = await firestore.collection('drive_imports').doc(jobId).get()
     if (!doc.exists) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
+    if (doc.data()?.uid !== uid) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
 
     return NextResponse.json(doc.data())
   } catch (error: any) {

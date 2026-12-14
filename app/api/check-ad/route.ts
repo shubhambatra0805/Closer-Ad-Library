@@ -1,3 +1,4 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import fs from 'fs/promises'
 import path from 'path'
 import { extractShortcodeFromUrl } from '../../../utils/extractShortcode'
@@ -10,6 +11,8 @@ function maskToken(token?: string | null) {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Middleware only checks the cookie exists; verify it before doing any paid or storage work
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: "Unauthorized" }, { status: 401 }) }
   try {
     const body = (await request.json()) as any
     const { url, shortcode: providedShortcode, token: providedToken, useMock: requestedUseMock } = body || {}

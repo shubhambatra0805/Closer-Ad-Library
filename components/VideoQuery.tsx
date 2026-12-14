@@ -153,6 +153,8 @@ export default function VideoQuery(): React.ReactElement {
   const dropdownRef = useRef<HTMLDivElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [keepDropdownOpen, setKeepDropdownOpen] = useState(false)
+  const [activeBrand, setActiveBrand] = useState(-1) // keyboard-highlighted row in the brand list
+  React.useEffect(() => { setActiveBrand(-1) }, [searchResults])
   const [dropdownWidth, setDropdownWidth] = useState<number | null>(null)
   const [dropdownLeft, setDropdownLeft] = useState<number | null>(null)
   const inFlightSearches = useRef(0)
@@ -200,10 +202,11 @@ export default function VideoQuery(): React.ReactElement {
     })
     if (!upReq.ok) {
       const errorText = await upReq.text()
-      throw new Error(`Upload URL request failed: ${upReq.status} ${errorText}`)
+      console.error('[VideoQuery] upload-url failed:', upReq.status, errorText)
+      throw new Error(upReq.status === 401 ? 'Your session expired. Sign in again, then retry.' : "Couldn't start the upload. Try again in a moment.")
     }
-    const { uploadUrl, gcsPath: uploadGcsPath } = await upReq.json()
-    if (!uploadUrl) throw new Error('No uploadUrl returned from server')
+    const { uploadUrl, gcsPath: uploadGcsPath, uploadHeaders } = await upReq.json()
+    if (!uploadUrl) throw new Error("Couldn't start the upload. Try again in a moment.")
     setGcsPath(uploadGcsPath)
 
     console.log('[VideoQuery] Got signed upload URL for:', videoFile.name)
@@ -216,6 +219,7 @@ export default function VideoQuery(): React.ReactElement {
       const uploadRes = await fetch(uploadUrl, {
         method: 'PUT',
         headers: {
+          ...uploadHeaders,
           'Content-Type': videoFile.type || 'video/mp4'
         },
         body: videoFile
@@ -224,7 +228,7 @@ export default function VideoQuery(): React.ReactElement {
       if (!uploadRes.ok) {
         const errorText = await uploadRes.text()
         console.error('[VideoQuery] Upload failed:', uploadRes.status, errorText)
-        throw new Error(`Upload failed: ${uploadRes.status} ${errorText}`)
+        throw new Error('The upload was interrupted. Check your connection and try again.')
       }
 
       console.log('[VideoQuery] File uploaded successfully to GCS')
@@ -272,7 +276,8 @@ export default function VideoQuery(): React.ReactElement {
 
         if (!instagramRes.ok) {
           const errorText = await instagramRes.text()
-          throw new Error(`Failed to download Instagram reel: ${errorText}`)
+          console.error('[VideoQuery] instagram download failed:', errorText)
+          throw new Error("Couldn't download this reel. Check the link is a public Instagram reel, then try again.")
         }
 
         const instagramData = await instagramRes.json()
@@ -294,7 +299,8 @@ export default function VideoQuery(): React.ReactElement {
         })
         if (!createRes.ok) {
           const errorText = await createRes.text()
-          throw new Error(`Failed to start Google Drive import: ${errorText}`)
+          console.error('[VideoQuery] drive create failed:', errorText)
+          throw new Error("Couldn't open this Drive file. Set sharing to “Anyone with the link”, then try again.")
         }
         const createData = await createRes.json()
         const jobId = createData?.jobId
@@ -320,7 +326,8 @@ export default function VideoQuery(): React.ReactElement {
           } catch {
             // keep text
           }
-          throw new Error(`Failed to import Google Drive file: ${message}`)
+          console.error('[VideoQuery] drive run failed:', message)
+          throw new Error("The Drive import stopped partway. Use Retry to continue.")
         }
         const driveData = await runRes.json()
         finalGcsPath = driveData.gcsPath
@@ -335,7 +342,7 @@ export default function VideoQuery(): React.ReactElement {
       // Notify our server to call Cloud Run with the GCS path and days
       const notifyRes = await fetch('/api/query-gcs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gcsPath: finalGcsPath, pageId, days }) })
       if (!notifyRes.ok) {
-        let errorMessage = 'Query failed. Please try again.'
+        let errorMessage = "Couldn't scan this video. Try again."
         try {
           const errorData = await notifyRes.json()
           const detail = errorData?.detail || errorData?.message || ''
@@ -348,16 +355,16 @@ export default function VideoQuery(): React.ReactElement {
           } else if (detail.includes('phashes must be a non-empty list')) {
             errorMessage = 'No faces found in video. Please upload a video with visible faces.'
           } else if (detail.includes('page_id is required')) {
-            errorMessage = 'Brand name error. Please select a valid brand.'
+            errorMessage = "This brand couldn't be used. Pick it again from the list."
           } else if (detail.includes('file upload or video_url')) {
-            errorMessage = 'Video file error. Please try uploading again.'
+            errorMessage = "This video couldn't be read. Upload an MP4 or MOV and try again."
           } else if (detail.includes('Failed to download video_url') || 
                      detail.includes('Failed to save uploaded file') ||
                      detail.includes('Failed to create temp dir') ||
                      detail.includes('Invalid date format') ||
                      detail.includes('Firestore query failed') ||
                      detail.includes('Search failed')) {
-            errorMessage = 'Query failed. Please try again.'
+            errorMessage = "Couldn't scan this video. Try again."
           }
         } catch {
           // If JSON parsing fails, use default message
@@ -419,8 +426,8 @@ export default function VideoQuery(): React.ReactElement {
       }, 500)
     } catch (err: any) {
       console.error('Upload error', err)
-      setError(err?.message || 'Upload or server error')
-      setStatusMessage(`Failed: ${err?.message || 'unknown error'}`)
+      setError(err?.message || 'Something went wrong. Try again.')
+      setStatusMessage(null)
     } finally {
       setLoading(false)
       setIsUploading(false)
@@ -491,7 +498,8 @@ export default function VideoQuery(): React.ReactElement {
       })
       if (!runRes.ok) throw new Error(await runRes.text())
     } catch (err: any) {
-      setDriveJobError(err?.message || String(err))
+      console.error('[VideoQuery] drive retry failed:', err)
+      setDriveJobError("Retry didn't work. Check the file is still shared, then try again.")
     }
   }
 
@@ -569,6 +577,8 @@ export default function VideoQuery(): React.ReactElement {
       window.removeEventListener('scroll', onResizeOrScroll)
     }
   }, [])
+
+  const pickBrand = (r: SearchResult) => { setPageId(r.page_id); setSelectedBrand(r); setSearchResults(null); setKeepDropdownOpen(false); brandInputRef.current?.blur() }
 
   const doSearch = async () => {
     if (!searchQuery || searchQuery.trim().length === 0) {
@@ -745,8 +755,7 @@ export default function VideoQuery(): React.ReactElement {
       }
     } catch (e: any) {
       console.error('Tracking action failed', e)
-      setError(String(e?.message ?? e))
-      setTimeout(() => setError(null), 4000)
+      setError("Couldn't track this ad. Try again.")
     } finally {
       // Clean up delayed spinner timeout (if it hasn't fired yet)
       const t = trackedLoadingTimeoutRef.current[adId]
@@ -772,8 +781,7 @@ export default function VideoQuery(): React.ReactElement {
       setActiveAdId(adId)
     } catch (e: any) {
       console.error('Failed to fetch ad info', e)
-      setError(String(e?.message ?? e))
-      setTimeout(() => setError(null), 4000)
+      setError("Couldn't load this ad's details. Try again.")
     } finally {
       setFetchingAdId(null)
     }
@@ -787,7 +795,7 @@ export default function VideoQuery(): React.ReactElement {
   return (
     <div>
       <PageHeader
-        title="Track New Video"
+        title="Track new video"
         meta={<span className="text-sm text-slate-500">Add a video file, an Instagram reel link, or a Google Drive link. We'll check it against live ads to find where it's running.</span>}
       />
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -888,7 +896,6 @@ export default function VideoQuery(): React.ReactElement {
                     {driveJobStatus === 'failed' && (
                       <div className="flex items-center gap-2">
                         <Button type="button" onClick={retryDriveImport}>Retry</Button>
-                        <Button variant="outline" type="button" onClick={retryDriveImport}>Resume</Button>
                       </div>
                     )}
                   </div>
@@ -911,10 +918,16 @@ export default function VideoQuery(): React.ReactElement {
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
             <Field label="Brand name" required>
               <div ref={containerRef} className="relative">
-                <Input ref={brandInputRef} type="text" icon={<SearchIcon />} value={String((searchQuery ?? ''))} onChange={e => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch() } }} onFocus={() => { if (searchQuery && searchQuery.trim().length > 0) doSearch(); setKeepDropdownOpen(true); setTimeout(updateDropdownWidth, 0) }} onBlur={() => setTimeout(() => { if (!keepDropdownOpen) setSearchResults(null); setKeepDropdownOpen(false) }, 150)} placeholder="Brand name" />
+                <Input ref={brandInputRef} type="text" icon={<SearchIcon />} value={String((searchQuery ?? ''))} onChange={e => setSearchQuery(e.target.value)} role="combobox" aria-expanded={!!searchResults?.length} aria-controls="brand-listbox" aria-autocomplete="list" aria-activedescendant={activeBrand >= 0 ? `brand-opt-${activeBrand}` : undefined} onKeyDown={(e) => {
+                  const n = searchResults?.length ?? 0
+                  if (e.key === 'ArrowDown' && n) { e.preventDefault(); setActiveBrand(i => (i + 1) % n) }
+                  else if (e.key === 'ArrowUp' && n) { e.preventDefault(); setActiveBrand(i => (i <= 0 ? n - 1 : i - 1)) }
+                  else if (e.key === 'Escape') { setSearchResults(null) }
+                  else if (e.key === 'Enter') { e.preventDefault(); if (n && searchResults) pickBrand(searchResults[Math.max(0, activeBrand)]); else doSearch() }
+                }} onFocus={() => { if (searchQuery && searchQuery.trim().length > 0) doSearch(); setKeepDropdownOpen(true); setTimeout(updateDropdownWidth, 0) }} onBlur={() => setTimeout(() => { if (!keepDropdownOpen) setSearchResults(null); setKeepDropdownOpen(false) }, 150)} placeholder="Brand name" />
 
                 {(searchResults !== null || searchLoading) && (
-                  <div ref={dropdownRef} style={ dropdownWidth !== null ? { width: `${dropdownWidth}px`, left: dropdownLeft !== null ? `${dropdownLeft}px` : undefined } : undefined } className="absolute left-0 z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+                  <div ref={dropdownRef} style={ dropdownWidth !== null ? { width: `${dropdownWidth}px`, left: dropdownLeft !== null ? `${dropdownLeft}px` : undefined } : undefined } id="brand-listbox" role="listbox" aria-label="Brands" className="absolute left-0 z-50 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
                     {searchLoading ? (
                       <div role="status" aria-label="Searching brands">
                         {[0, 1, 2, 3].map(i => (
@@ -929,8 +942,8 @@ export default function VideoQuery(): React.ReactElement {
                         ))}
                       </div>
                     ) : searchResults && searchResults.length > 0 ? (
-                      searchResults.map(r => (
-                        <div key={r.page_id} className={`flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-slate-50 ${pageId === r.page_id ? 'bg-primary-50' : ''}`} onMouseDown={(ev) => ev.preventDefault()} onClick={() => { setPageId(r.page_id); setSelectedBrand(r); setSearchResults(null); setKeepDropdownOpen(false); brandInputRef.current?.blur(); }}>
+                      searchResults.map((r, i) => (
+                        <div key={r.page_id} id={`brand-opt-${i}`} role="option" aria-selected={i === activeBrand} ref={i === activeBrand ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} className={`flex cursor-pointer items-center gap-3 rounded-lg p-2 hover:bg-slate-50 ${i === activeBrand ? 'bg-slate-100' : pageId === r.page_id ? 'bg-primary-50' : ''}`} onMouseDown={(ev) => ev.preventDefault()} onMouseEnter={() => setActiveBrand(i)} onClick={() => pickBrand(r)}>
                           <img src={r.image_uri} alt={r.name} className="h-9 w-9 rounded-md object-cover" />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-medium text-slate-900">{r.name}</div>
@@ -970,7 +983,7 @@ export default function VideoQuery(): React.ReactElement {
 
           <Alert>Adding a brand improves detection accuracy.</Alert>
 
-          {error && <Alert tone="error">Error: {error}</Alert>}
+          {error && <Alert tone="error">{error}</Alert>}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-4 sm:px-6">
@@ -983,7 +996,7 @@ export default function VideoQuery(): React.ReactElement {
               loading={loading}
               disabled={loading || !pageId || (uploadMode === 'file' ? !file : uploadMode === 'instagram' ? !instagramUrl : !driveUrl)}
             >
-              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : uploadMode === 'drive' ? 'Downloading...' : 'Uploading…') : 'Upload & Scan Ads'}
+              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : uploadMode === 'drive' ? 'Downloading...' : 'Uploading…') : 'Track video'}
             </Button>
           </div>
         </form>
