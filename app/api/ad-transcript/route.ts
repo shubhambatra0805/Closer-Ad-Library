@@ -1,4 +1,8 @@
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
+
 export async function GET(request: Request) {
+  // Middleware only checks the cookie exists; verify it before spending RapidAPI credits
+  try { await getUidFromAuthHeader(request.headers) } catch { return Response.json({ message: 'Unauthorized' }, { status: 401 }) }
   const id = new URL(request.url).searchParams.get('id')
   if (!id || !/^\d+$/.test(id)) return Response.json({ message: 'Missing or invalid ad id' }, { status: 400 })
   const key = process.env.RAPIDAPI_KEY

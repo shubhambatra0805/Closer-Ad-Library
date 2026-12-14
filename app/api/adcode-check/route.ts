@@ -1,4 +1,5 @@
 import { extractShortcodeFromUrl } from '../../../utils/extractShortcode'
+import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 
 const GRAPH = 'https://graph.facebook.com/v23.0'
 const FIELDS = 'content_id,permalink,partnership_info{ad_code,ad_eligibility,permission_status,tagged_partner{display_name}}'
@@ -27,6 +28,8 @@ async function lookup(key: 'ad_codes' | 'permalinks', value: string): Promise<Co
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Middleware only checks the cookie exists; verify it before using the business Meta token
+  try { await getUidFromAuthHeader(request.headers) } catch { return json({ message: 'Unauthorized' }, 401) }
   if (!process.env.META_BUSINESS_ID || !process.env.META_IG_USER_ID || !process.env.META_ACCESS_TOKEN) {
     return json({ message: 'Server missing META_BUSINESS_ID / META_IG_USER_ID / META_ACCESS_TOKEN' }, 500)
   }
