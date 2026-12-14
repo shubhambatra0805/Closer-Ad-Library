@@ -70,6 +70,8 @@ export default function TrackerAds(): React.ReactElement {
       const token = await tokenModule.getIdToken()
       const headers: Record<string,string> = token ? { Authorization: `Bearer ${token}` } : {}
       const res = await fetch('/api/queries', { headers })
+      // Expired session: send the user to sign in again instead of showing an error
+      if (res.status === 401) { window.location.href = '/login'; return false }
       if (!res.ok) throw new Error(await res.text())
       const json = await res.json()
       const items = json.items ?? []
@@ -124,7 +126,7 @@ export default function TrackerAds(): React.ReactElement {
       return true
     } catch (e: any) {
       console.error('Failed to load tracker ads', e)
-      setError(String(e?.message ?? e))
+      setError("Couldn't load your tracked videos. Check your connection and refresh the page.")
       return false
     } finally {
       setLoading(false)

@@ -62,6 +62,8 @@ export default function QueryDetailPage(): React.ReactElement {
 
       // Fetch specific query from new API
       const res = await fetch(`/api/queries/${encodeURIComponent(queryId)}`, { headers })
+      if (res.status === 401) { window.location.href = '/login'; return }
+      if (res.status === 404) throw new Error("This video doesn't exist or was deleted.")
       if (!res.ok) throw new Error(await res.text())
       const query = await res.json()
 
@@ -126,7 +128,7 @@ export default function QueryDetailPage(): React.ReactElement {
       return true
     } catch (e: any) {
       console.error('Failed to load ads', e)
-      setError(String(e?.message ?? e))
+      setError(e?.message?.startsWith('This video') ? e.message : "Couldn't load this video. Check your connection and refresh the page.")
       return false
     } finally {
       setLoading(false)
