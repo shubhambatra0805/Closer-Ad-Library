@@ -29,6 +29,7 @@ type TrackerAd = {
 type QueryGroup = {
   queryId: string
   pageId: string | null
+  brandName?: string | null
   ads: TrackerAd[]
   totalAds: number
   queryThumbnail?: string | null
@@ -55,6 +56,9 @@ export default function TrackerAds(): React.ReactElement {
   const [editingQuery, setEditingQuery] = useState<QueryGroup | null>(null)
   const [editDays, setEditDays] = useState<number>(30)
   const [savingDays, setSavingDays] = useState(false)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<'all' | 'live' | 'exceeded' | 'ended'>('all')
+  const [sort, setSort] = useState<'newest' | 'rights' | 'ads'>('newest')
   const router = useRouter()
   const toast = useToast()
 
@@ -86,6 +90,7 @@ export default function TrackerAds(): React.ReactElement {
         return {
           queryId: query.id,
           pageId: query.page_id || null,
+          brandName: query.brand?.name || realAds.map((a: any) => { const i = a.liveAdInfo ?? a.adInfo; return i?.snapshot?.page_name ?? i?.page_name }).find(Boolean) || null,
           ads: realAds.map((ad: any) => ({
             id: ad.adId || ad.id,
             url: ad.url ?? null,
@@ -317,7 +322,7 @@ export default function TrackerAds(): React.ReactElement {
   const header = (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tracker</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tracked videos</h1>
         <p className="mt-1 text-sm text-slate-500">
           {queries ? `${queries.length} tracked video${queries.length === 1 ? '' : 's'}` : 'Your tracked videos and their ad rights'}
         </p>
@@ -331,7 +336,7 @@ export default function TrackerAds(): React.ReactElement {
               {refreshing ? 'Refreshing...' : 'Refresh All'}
             </Button>
           )}
-          <Button onClick={() => router.push('/')}>Track New Video</Button>
+          <Button onClick={() => router.push('/')}>Track new video</Button>
         </div>
       )}
     </div>
@@ -380,15 +385,27 @@ export default function TrackerAds(): React.ReactElement {
     )
   }
 
+  const q = search.trim().toLowerCase()
+  const visible = (queries ?? [])
+    .filter(v => !q || [v.brandName, v.pageId, ...v.ads.map(a => a.id)].some(x => x?.toLowerCase().includes(q)))
+    .filter(v => filter === 'all'
+      || (filter === 'live' && v.stats?.isActive === true)
+      || (filter === 'ended' && v.stats?.isActive === false)
+      || (filter === 'exceeded' && !!v.stats?.hasExceeded))
+    .sort((a, b) => sort === 'ads' ? b.totalAds - a.totalAds
+      // fewest rights days left first; videos without rights data go last
+      : sort === 'rights' ? (a.stats?.rightsRemaining ?? Infinity) - (b.stats?.rightsRemaining ?? Infinity)
+      : (Date.parse(String(b.createdAt ?? '')) || 0) - (Date.parse(String(a.createdAt ?? '')) || 0))
+
   if (!queries || queries.length === 0) {
     return (
       <div>
         {header}
         <EmptyState
           icon={<VideoIcon className="h-6 w-6" />}
-          title="No tracked queries yet"
-          description="Run queries from Video Query page."
-          action={<Button onClick={() => router.push('/')}>Track New Video</Button>}
+          title="No tracked videos yet"
+          description="Add a video to see which ads use it and how many rights days are left."
+          action={<Button onClick={() => router.push('/')}>Track new video</Button>}
         />
       </div>
     )
@@ -398,8 +415,38 @@ export default function TrackerAds(): React.ReactElement {
     <div>
       {header}
 
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search by brand, page or ad ID"
+          aria-label="Search tracked videos"
+          className="h-9 min-w-0 flex-1 basis-60 rounded-full border border-slate-200 bg-white px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+        />
+        <select value={filter} onChange={e => setFilter(e.target.value as typeof filter)} aria-label="Filter by status" className="h-9 rounded-full border border-slate-200 bg-white px-3 text-sm">
+          <option value="all">All videos</option>
+          <option value="live">Live</option>
+          <option value="exceeded">Rights exceeded</option>
+          <option value="ended">Ended</option>
+        </select>
+        <select value={sort} onChange={e => setSort(e.target.value as typeof sort)} aria-label="Sort videos" className="h-9 rounded-full border border-slate-200 bg-white px-3 text-sm">
+          <option value="newest">Newest first</option>
+          <option value="rights">Fewest rights days left</option>
+          <option value="ads">Most ads</option>
+        </select>
+      </div>
+
+      {visible.length === 0 && (
+        <EmptyState
+          title="No videos match"
+          description="Try a different search or status."
+          action={<Button variant="outline" onClick={() => { setSearch(''); setFilter('all') }}>Clear filters</Button>}
+        />
+      )}
+
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {queries.map((query) => {
+        {visible.map((query) => {
           const stats = query.stats
           const isRefreshing = refreshingQuery === query.queryId
           const isDeleting = deletingQuery === query.queryId
@@ -426,7 +473,7 @@ export default function TrackerAds(): React.ReactElement {
 
                 {stats && stats.isActive !== null && (
                   <Badge tone={stats.isActive ? 'glass' : 'neutral'} dot className="absolute left-3 top-3">
-                    {stats.isActive ? 'Active' : 'Inactive'}
+                    {stats.isActive ? 'Live' : 'Ended'}
                   </Badge>
                 )}
 
@@ -438,7 +485,7 @@ export default function TrackerAds(): React.ReactElement {
                   <Button variant="icon" onClick={(e) => handleRefreshQuery(query, e)} disabled={isDeleting} loading={isRefreshing} title="Refresh live status" aria-label="Refresh live status" className="text-primary-500">
                     <RefreshIcon />
                   </Button>
-                  <Button variant="icon" onClick={(e) => { e.stopPropagation(); setConfirmDelete(query) }} disabled={isRefreshing} loading={isDeleting} title="Delete query" aria-label="Delete query" className="hover:!text-red-600">
+                  <Button variant="icon" onClick={(e) => { e.stopPropagation(); setConfirmDelete(query) }} disabled={isRefreshing} loading={isDeleting} title="Delete video" aria-label="Delete video" className="hover:!text-red-600">
                     <TrashIcon />
                   </Button>
                 </div>
@@ -472,9 +519,9 @@ export default function TrackerAds(): React.ReactElement {
                   <Badge tone="brand" className="self-start">{query.totalAds} {query.totalAds === 1 ? 'ad' : 'ads'}</Badge>
                 </div>
 
-                {query.pageId && (
-                  <div className="truncate text-xs text-slate-500">
-                    Page · <span className="font-mono text-slate-700">{query.pageId}</span>
+                {(query.brandName || query.pageId) && (
+                  <div className="truncate text-sm font-medium text-slate-900" title={query.pageId ? `Page ${query.pageId}` : undefined}>
+                    {query.brandName || `Page ${query.pageId}`}
                   </div>
                 )}
 

@@ -44,7 +44,7 @@ export default function AdCodeCheckPage(): React.ReactElement {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="Ad Code Checker"
+        title="Ad code checker"
         meta={<span className="text-sm text-slate-500">Check that a creator's ad code belongs to their reel. If it doesn't, get the correct one from Meta.</span>}
       />
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">

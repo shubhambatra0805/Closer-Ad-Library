@@ -6,9 +6,9 @@ import AuthButton from './AuthButton'
 import { ListIcon, SearchIcon, VideoIcon } from './ui/Icons'
 
 const navItems = [
-  { href: '/', label: 'Track New Video', Icon: VideoIcon },
-  { href: '/tracker', label: 'All Videos', Icon: ListIcon },
-  { href: '/adcode-check', label: 'Ad Code Checker', Icon: SearchIcon },
+  { href: '/', label: 'Track new video', Icon: VideoIcon },
+  { href: '/tracker', label: 'Tracked videos', Icon: ListIcon },
+  { href: '/adcode-check', label: 'Ad code checker', Icon: SearchIcon },
 ]
 
 export default function SideNav(): React.ReactElement | null {

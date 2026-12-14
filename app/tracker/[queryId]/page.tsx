@@ -346,7 +346,7 @@ export default function QueryDetailPage(): React.ReactElement {
             fallback={<div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-slate-50 shadow-concave text-lg font-semibold text-primary-600">{brand ? brand.pageName.charAt(0).toUpperCase() : <VideoIcon className="h-5 w-5" />}</div>}
           />
         }
-        title={brand?.pageName || 'Query details'}
+        title={brand?.pageName || 'Video details'}
         meta={<>
           {brandName && <span className="text-slate-500">Brand <span className="font-medium text-slate-700">{brandName}</span></span>}
         </>}
@@ -372,7 +372,7 @@ export default function QueryDetailPage(): React.ReactElement {
           progress={rightsProgress}
           hint={!rights ? 'Counts days the ads are live' : `${rights.used} of ${days} days used · paused days don't count`}
         />
-        <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} active · ${rows.filter(r => r.isActive === false).length} inactive`} />
+        <StatCell label="Ads tracked" value={ads.length} hint={`${activeCount} live · ${rows.filter(r => r.isActive === false).length} ended`} />
       </StatStrip>
 
       {ads.length === 0 ? (
