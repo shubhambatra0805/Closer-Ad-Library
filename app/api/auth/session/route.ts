@@ -1,76 +1,49 @@
 import { NextResponse } from 'next/server'
-import { createSessionCookie, verifySessionCookie } from '../../../../lib/firebaseAdmin'
+import { createSessionCookie, verifyIdToken, verifySessionCookie, revokeSession } from '../../../../lib/firebaseAdmin'
 
 const COOKIE_NAME = 'fb_session'
 const MAX_AGE = 5 * 24 * 60 * 60 // 5 days in seconds
 
 export async function POST(req: Request) {
+  const now = new Date().toISOString()
+  const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown'
+  // Login CSRF: a cross-site form can only send text/plain or form bodies, and always sends its own Origin
+  const origin = req.headers.get('origin')
+  if (!(req.headers.get('content-type') || '').includes('application/json') || (origin && ![req.headers.get('host'), req.headers.get('x-forwarded-host')].includes(new URL(origin).host))) {
+    return NextResponse.json({ message: 'Bad request' }, { status: 403 })
+  }
   try {
     const body = await req.json()
     const idToken = body?.idToken
-    const now = new Date().toISOString()
-    const ip = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown'
-    const ua = req.headers.get('user-agent') || 'unknown'
-
-    const appendLog = (entry: string) => {
-      try {
-        const fs = require('fs')
-        const path = require('path')
-        const logDir = path.resolve(process.cwd(), 'logs')
-        if (!fs.existsSync(logDir)) fs.mkdirSync(logDir)
-        const p = path.join(logDir, 'auth-session.log')
-        fs.appendFileSync(p, entry + '\n')
-      } catch (err) {
-        console.warn('Failed to append log', err)
-      }
-    }
-
-    if (!idToken) {
-      const msg = `${now} [POST /api/auth/session] Missing idToken from ${ip} UA:${ua}`
-      console.warn(msg)
-      appendLog(msg)
-      return NextResponse.json({ message: 'Missing idToken' }, { status: 400 })
-    }
+    if (!idToken) return NextResponse.json({ message: 'Missing idToken' }, { status: 400 })
 
     try {
-      // verify id token first and log decoded
-      const decoded = await (await import('../../../../lib/firebaseAdmin')).verifyIdToken(idToken)
-      const msg = `${now} [POST /api/auth/session] verifyIdToken success. uid:${decoded.uid} email:${decoded.email} ip:${ip} ua:${ua}`
-      console.info(msg)
-      appendLog(msg)
+      // Also enforces the email allowlist
+      const decoded = await verifyIdToken(idToken)
+      console.info(`${now} [POST /api/auth/session] verifyIdToken success. uid:${decoded.uid} ip:${ip}`)
     } catch (verErr: any) {
-      const msg = `${now} [POST /api/auth/session] verifyIdToken failed: ${String(verErr?.message || verErr)} ip:${ip} ua:${ua}`
-      console.error(msg)
-      appendLog(msg)
-      return NextResponse.json({ message: 'Invalid idToken', details: String(verErr?.message || verErr) }, { status: 401 })
+      console.error(`${now} [POST /api/auth/session] verifyIdToken failed: ${String(verErr?.message || verErr)} ip:${ip}`)
+      return NextResponse.json({ message: 'Invalid idToken' }, { status: 401 })
     }
 
-    try {
-      const cookie = await createSessionCookie(idToken, MAX_AGE * 1000)
-      const res = NextResponse.json({ ok: true })
-      // secure in production
-      const isProd = process.env.NODE_ENV === 'production'
-      res.headers.append('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(cookie)}; Path=/; HttpOnly; Max-Age=${MAX_AGE}; SameSite=Strict${isProd ? '; Secure' : ''}`)
-      const msg = `${now} [POST /api/auth/session] Created session cookie for ip:${ip} ua:${ua}`
-      console.info(msg)
-      appendLog(msg)
-      return res
-    } catch (e: any) {
-      const msg = `${now} [POST /api/auth/session] createSessionCookie failed: ${String(e?.message || e)} ip:${ip} ua:${ua}`
-      console.error(msg)
-      appendLog(msg)
-      return NextResponse.json({ message: 'Failed to create session cookie', details: String(e?.message || e) }, { status: 500 })
-    }
+    const cookie = await createSessionCookie(idToken, MAX_AGE * 1000)
+    const res = NextResponse.json({ ok: true })
+    // secure in production
+    const isProd = process.env.NODE_ENV === 'production'
+    res.headers.append('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(cookie)}; Path=/; HttpOnly; Max-Age=${MAX_AGE}; SameSite=Strict${isProd ? '; Secure' : ''}`)
+    return res
   } catch (e: any) {
-    const now = new Date().toISOString()
-    const msg = `${now} [POST /api/auth/session] unexpected error: ${String(e?.message || e)}`
-    console.error(msg)
-    try { require('fs').appendFileSync(require('path').resolve(process.cwd(), 'logs', 'auth-session.log'), msg + '\n') } catch (err) {}
-    return NextResponse.json({ message: 'Failed to create session cookie', details: String(e?.message || e) }, { status: 500 })
+    console.error(`${now} [POST /api/auth/session] failed: ${String(e?.message || e)} ip:${ip}`)
+    return NextResponse.json({ message: 'Failed to create session cookie' }, { status: 500 })
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  // Revoke server-side too, so a copied cookie stops working after logout
+  const m = (req.headers.get('cookie') || '').match(/(?:^|; )fb_session=([^;]+)/)
+  if (m) {
+    try { await revokeSession(decodeURIComponent(m[1])) } catch (e) { console.warn('[DELETE /api/auth/session] revoke failed', e) }
+  }
   const res = NextResponse.json({ ok: true })
   res.headers.append('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0; SameSite=Strict`)
   return res

@@ -1,4 +1,5 @@
 import admin from 'firebase-admin'
+import { isEmailAllowed } from './allowlist'
 
 let app: admin.app.App
 
@@ -29,9 +30,15 @@ if (!admin.apps.length) {
   app = admin.app()
 }
 
+// Every token and session check goes through here, so a valid Google account alone is not enough
+function assertAllowed(decoded: admin.auth.DecodedIdToken) {
+  if (!isEmailAllowed(decoded.email, decoded.email_verified)) throw new Error('Account not allowed')
+}
+
 export async function verifyIdToken(idToken: string) {
   try {
     const decoded = await admin.auth().verifyIdToken(idToken)
+    assertAllowed(decoded)
     return decoded
   } catch (e) {
     throw e
@@ -51,10 +58,17 @@ export async function createSessionCookie(idToken: string, expiresIn = 5 * 24 * 
 export async function verifySessionCookie(sessionCookie: string) {
   try {
     const decoded = await admin.auth().verifySessionCookie(sessionCookie, true)
+    assertAllowed(decoded)
     return decoded
   } catch (e) {
     throw e
   }
+}
+
+export async function revokeSession(sessionCookie: string) {
+  // No allowlist check here: a removed user must still be able to log out
+  const decoded = await admin.auth().verifySessionCookie(sessionCookie)
+  await admin.auth().revokeRefreshTokens(decoded.sub)
 }
 
 export async function getEmailFromAuthHeader(headers: Headers) {
