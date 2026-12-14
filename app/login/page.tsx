@@ -28,8 +28,8 @@ export default function LoginPage(): React.ReactElement {
         console.log('[LoginPage] Starting redirect result handling...')
         console.log('[LoginPage] Current URL:', window.location.href)
         
-        // Give Firebase a moment to initialize and restore state
-        await new Promise(resolve => setTimeout(resolve, 500))
+        // Wait until Firebase has restored any saved user; a fixed delay missed it and left the user stuck
+        await (await import('../../lib/firebaseClient')).getFirebaseAuth()?.authStateReady()
 
         // If there's a firebase user (already signed in) but no session cookie, exchange token for session cookie
         try {
@@ -46,6 +46,8 @@ export default function LoginPage(): React.ReactElement {
                 window.location.href = '/'
                 return
               }
+              // Saved Firebase user can't make a session: sign it out so the Google sign-in button shows
+              await m2.signOutFirebase()
             } catch (e) {
               console.warn('[LoginPage] Failed to create session from current user', e)
             }

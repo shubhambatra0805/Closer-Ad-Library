@@ -23,6 +23,7 @@ export async function POST(req: Request) {
       console.info(`${now} [POST /api/auth/session] verifyIdToken success. uid:${decoded.uid} ip:${ip}`)
     } catch (verErr: any) {
       console.error(`${now} [POST /api/auth/session] verifyIdToken failed: ${String(verErr?.message || verErr)} ip:${ip}`)
+      if (verErr?.message === 'Account not allowed') return NextResponse.json({ message: 'Account not allowed' }, { status: 403 })
       return NextResponse.json({ message: 'Invalid idToken' }, { status: 401 })
     }
 

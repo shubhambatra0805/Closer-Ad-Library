@@ -16,13 +16,9 @@ export function middleware(req: NextRequest) {
     return new NextResponse(null, { status: 404 })
   }
 
-  // If user is trying to reach /login while already authenticated, redirect to home
+  // No /login -> / redirect here: the cookie may be expired, which would lock the user out.
+  // The login page checks the session itself and redirects home when it's valid.
   const cookie = req.cookies.get('fb_session')
-  if (pathname === '/login' && cookie) {
-    const redirectUrl = req.nextUrl.clone()
-    redirectUrl.pathname = '/'
-    return NextResponse.redirect(redirectUrl)
-  }
 
   // Allow public paths
   if (PUBLIC_PATHS.some(p => pathname.startsWith(p))) return NextResponse.next()
