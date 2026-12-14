@@ -31,6 +31,8 @@ env:
     value: tracked_ads
   - variable: UPLOAD_BUCKET
     value: closer-query-prod-66671
+  - variable: ALLOWED_EMAIL_DOMAINS # login allowlist; without it nobody can sign in
+    value: closerapp.in
   - variable: USE_MOCK
     value: "false"
   - variable: CLOUD_RUN_URL
