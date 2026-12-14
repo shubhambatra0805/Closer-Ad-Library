@@ -1,7 +1,11 @@
 const fs = require('fs');
 const https = require('https');
 
-const ROCKETAPI_KEY = process.env.ROCKET_API_TOKEN || 'ZKMBv0r5ALDKoie7Z_5fXw';
+const ROCKETAPI_KEY = process.env.ROCKET_API_TOKEN;
+if (!ROCKETAPI_KEY) {
+  console.error('Set ROCKET_API_TOKEN');
+  process.exit(1);
+}
 
 // Extract shortcode from Instagram URL
 function extractShortcode(url) {

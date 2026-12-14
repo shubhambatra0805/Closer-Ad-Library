@@ -106,7 +106,7 @@ curl -X POST http://localhost:3000/api/check-ad -H "Content-Type: application/js
 - To fetch ad details (ad URL) we use the Facebook Ads Library Scraper API (RapidAPI). You can set `RAPIDAPI_KEY` in your `.env.local` or pass a `rapidApiKey` in the request JSON when testing. Example RapidAPI call is:
 
 ```powershell
-Invoke-RestMethod -Uri http://localhost:3000/api/check-ad -Method POST -ContentType 'application/json' -Body (@{ url = 'https://www.instagram.com/reel/DQ6la7UgK-z/'; token = 'TvQWTYSyTqck7ay0cnimvw'; rapidApiKey = 'e09df1b384msh...'; useMock = $false } | ConvertTo-Json)
+Invoke-RestMethod -Uri http://localhost:3000/api/check-ad -Method POST -ContentType 'application/json' -Body (@{ url = 'https://www.instagram.com/reel/DQ6la7UgK-z/'; token = 'YOUR_ROCKET_API_TOKEN'; rapidApiKey = 'e09df1b384msh...'; useMock = $false } | ConvertTo-Json)
 ```
 
 And using curl (with RapidAPI key in the body):
