@@ -72,7 +72,8 @@ export default function AdModal({ adInfo, onClose, adId, rightsDays = null }: Pr
             ) : null}
 
             {body ? (
-              <div className="mt-3 text-sm text-gray-700" dangerouslySetInnerHTML={{ __html: body }} />
+              // Ad copy is written by advertisers: render as text, never as HTML
+              <div className="mt-3 whitespace-pre-line text-sm text-gray-700">{body}</div>
             ) : null}
 
             {adId && videos.length > 0 ? (
