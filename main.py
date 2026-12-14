@@ -3,7 +3,8 @@ import os
 import cv2
 import torch
 import weaviate
-from fastapi import FastAPI, File, Form, UploadFile
+import uuid
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
@@ -21,6 +22,9 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 MODEL_NAME = "ViT-L/14"
 DEFAULT_TOP_K = 5
 MAX_FRAMES_PER_VIDEO = 5  # for query videos
+MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+MAX_TOTAL_FRAMES = 600  # caps decoded frames held in memory
+MAX_TOP_K = 50
 
 # ---------------------------
 # INIT
@@ -93,7 +97,7 @@ def extract_frames(video_path, fps=1):
     video_fps = vidcap.get(cv2.CAP_PROP_FPS)
     step = max(int(video_fps // fps), 1)
     success, image = vidcap.read()
-    while success:
+    while success and len(frames) < MAX_TOTAL_FRAMES:
         if count % step == 0:
             img_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             frames.append(Image.fromarray(img_rgb))
@@ -132,22 +136,39 @@ def store_segments(video_id, frames, embeddings):
 # ---------------------------
 # ROUTES
 # ---------------------------
-@app.post("/add_video/")
-async def add_video(file: UploadFile = File(...), video_id: str = Form(...)):
-    temp_path = os.path.join(VIDEO_TEMP_DIR, file.filename)
+def require_api_key(x_api_key: str = Header(None)):
+    # The service has no other auth: when SERVICE_API_KEY is set, callers must send it as X-API-Key
+    expected = os.environ.get("SERVICE_API_KEY")
+    if expected and x_api_key != expected:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+async def save_upload(file: UploadFile) -> str:
+    # Server-chosen name: the client filename never reaches the filesystem
+    temp_path = os.path.join(VIDEO_TEMP_DIR, uuid.uuid4().hex)
+    size = 0
     with open(temp_path, "wb") as f:
-        f.write(await file.read())
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_UPLOAD_BYTES:
+                f.close()
+                os.remove(temp_path)
+                raise HTTPException(status_code=413, detail="File too large")
+            f.write(chunk)
+    return temp_path
 
-    frames = extract_frames(temp_path)
-    if not frames:
+@app.post("/add_video/", dependencies=[Depends(require_api_key)])
+async def add_video(file: UploadFile = File(...), video_id: str = Form(...)):
+    temp_path = await save_upload(file)
+    try:
+        frames = extract_frames(temp_path)
+        if not frames:
+            return JSONResponse({"error": "No frames extracted"}, status_code=400)
+
+        embeddings = embed_frames(frames)
+        store_segments(video_id, frames, embeddings)
+        return {"message": f"{len(frames)} frames uploaded for video {video_id}"}
+    finally:
         os.remove(temp_path)
-        return JSONResponse({"error": "No frames extracted"}, status_code=400)
-
-    embeddings = embed_frames(frames)
-    store_segments(video_id, frames, embeddings)
-
-    os.remove(temp_path)
-    return {"message": f"{len(frames)} frames uploaded for video {video_id}"}
 
 # @app.post("/query_video/")
 # async def query_video(file: UploadFile = File(...), top_k: int = Form(5)):
@@ -185,13 +206,16 @@ async def add_video(file: UploadFile = File(...), video_id: str = Form(...)):
 
     # return {"results": hits}
 
-@app.post("/query_video/")
+@app.post("/query_video/", dependencies=[Depends(require_api_key)])
 async def query_video(file: UploadFile = File(...), top_k: int = Form(5)):
+    temp_path = await save_upload(file)
+    try:
+        return run_query(temp_path, max(1, min(top_k, MAX_TOP_K)))
+    finally:
+        os.remove(temp_path)
+
+def run_query(temp_path, top_k):
     import collections
-    temp_path = os.path.join(VIDEO_TEMP_DIR, file.filename)
-    with open(temp_path, "wb") as f:
-        f.write(await file.read())
-    
     # Extract & embed all frames
     frames = extract_frames(temp_path)  # fps can be adjusted if needed
     if not frames:
@@ -235,7 +259,6 @@ async def query_video(file: UploadFile = File(...), top_k: int = Form(5)):
     # Sort by highest avg_similarity
     aggregated_results.sort(key=lambda x: x["avg_similarity"], reverse=True)
 
-    os.remove(temp_path)
     return {"results": aggregated_results[:top_k]}
 
 
