@@ -12,6 +12,8 @@ import SafeImage from '../../../components/ui/SafeImage'
 import AdRow, { AdRowHeader } from '../../../components/ui/AdRow'
 import { RefreshIcon, VideoIcon } from '../../../components/ui/Icons'
 import { useToast } from '../../../components/ui/Toast'
+import Spinner from '../../../components/Spinner'
+import type { LatestCheck } from '../../../lib/latestCheck'
 import { adStartDate as getAdStartDate, adEndDate, rightsStatus, runsFor, type Run } from '../../../lib/rights'
 
 type TrackerAd = {
@@ -29,6 +31,21 @@ type TrackerAd = {
   runs?: Run[] | null
 }
 
+// What to show while there are no tracked ads. "No match" is only said once the brand's live ads were checked.
+function checkMessage(check: (LatestCheck & { newAds?: number }) | null): { title: string, description: string } {
+  const when = check?.checkedAt ? new Date(check.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null
+  const progress = check?.newAds ? ` ${check.newAds} new ${check.newAds === 1 ? 'ad' : 'ads'} found so far.` : ''
+  switch (check?.phase) {
+    case 'no_match': return { title: 'No matching ad found', description: `We checked this brand's active video ads in India${when ? ` on ${when}` : ''}. Click Refresh to check again.` }
+    case 'partial': return { title: 'No match so far', description: "We could only check some of this brand's ads, so a match may still exist. Try Refresh later." }
+    case 'failed': return { title: "Couldn't check the latest ads", description: "There's no match in our saved ads, but we couldn't load this brand's newest ones." }
+    case 'unavailable': return { title: 'No match in our saved ads', description: "Checking this brand's newest ads isn't available right now." }
+    default: return check?.newBrand
+      ? { title: "Fetching this brand's ads", description: `This is a new brand, so it can take several minutes. You can leave this page and come back.${progress}` }
+      : { title: 'Checking the latest ads', description: `There's no match in our saved ads, so we're checking this brand's newest ones. This can take several minutes.${progress}` }
+  }
+}
+
 export default function QueryDetailPage(): React.ReactElement {
   const router = useRouter()
   const toast = useToast()
@@ -44,6 +61,9 @@ export default function QueryDetailPage(): React.ReactElement {
   const [days, setDays] = useState<number | null>(null)
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [check, setCheck] = useState<(LatestCheck & { newAds?: number }) | null>(null)
+  const checking = check?.phase === 'checking'
+  const polling = checking && !!check?.startedAt
   // Every ad's live stretches together: a day counts once even if several ads ran on it
   const rights = rightsStatus(days, ads.flatMap(a => runsFor(a, a.liveAdInfo || a.adInfo)))
   const queryRightsRemaining = rights?.remaining ?? null
@@ -51,6 +71,52 @@ export default function QueryDetailPage(): React.ReactElement {
   useEffect(() => {
     loadAds()
   }, [queryId])
+
+  const callCheck = async (method: 'GET' | 'POST') => {
+    const token = await (await import('../../../lib/firebaseClient')).getIdToken()
+    const res = await fetch(`/api/queries/${encodeURIComponent(queryId)}/check-latest`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    if (res.status === 401) window.location.href = '/login'
+    if (!res.ok) throw new Error(`Latest ads check failed (${res.status})`)
+    return res.json()
+  }
+
+  const startCheck = async () => {
+    setCheck({ phase: 'checking', startedAt: '' }) // no startedAt: not saved yet, so polling would read the previous result
+    try {
+      const started = await callCheck('POST')
+      if (started.phase === 'matched') await loadAds()
+      else setCheck(started)
+    } catch (e) {
+      console.error('[QueryDetail] Could not start latest ads check', e)
+      setCheck({ phase: 'failed', startedAt: new Date().toISOString() })
+    }
+  }
+
+  // Compare again while the brand's live ads arrive. Every comparison reads all of the brand's ads, so slow down after 5 minutes.
+  useEffect(() => {
+    if (!polling) return
+    let stopped = false
+    let timer: number | undefined
+    let errors = 0
+    const started = Date.now()
+    const poll = async () => {
+      try {
+        const next = await callCheck('GET')
+        if (stopped) return
+        errors = 0
+        if (next.phase === 'matched') { await loadAds(); return }
+        setCheck(next)
+        if (next.phase !== 'checking') return
+      } catch (e) {
+        if (stopped) return
+        console.warn('[QueryDetail] Latest ads check poll failed', e)
+        if (++errors >= 5) { setCheck(c => c && { ...c, phase: 'failed' }); return }
+      }
+      timer = window.setTimeout(poll, Date.now() - started < 5 * 60_000 ? 15_000 : 60_000)
+    }
+    timer = window.setTimeout(poll, 3_000)
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [queryId, polling])
 
   const loadAds = async (): Promise<boolean> => {
     setLoading(true)
@@ -110,6 +176,10 @@ export default function QueryDetailPage(): React.ReactElement {
       }
 
       setAds(queryAds)
+      if (queryAds.length) setCheck(null)
+      // Matched but nothing tracked means saving the match failed: offer a retry instead of looping
+      else if (query.latest_check) setCheck(query.latest_check.phase === 'matched' ? { ...query.latest_check, phase: 'failed' } : query.latest_check)
+      else void startCheck()
       // Auto-tracked ads were just retried server-side by this same GET (lib/autoTrack.ts); refetching here doubled RapidAPI calls
       const missing = queryAds.filter(a => !a.adInfo && !a.liveAdInfo && !a.autoTracked)
       if (missing.length) void backfillDetails(missing, headers)
@@ -165,6 +235,8 @@ export default function QueryDetailPage(): React.ReactElement {
       toast({ tone: 'error', title: "Couldn't refresh video", message: 'No face data found for this video.' })
       return
     }
+    // Nothing tracked yet: check the brand's live ads, not just the saved ones
+    if (ads.length === 0) { await startCheck(); return }
 
     setRefreshing(true)
     try {
@@ -356,11 +428,11 @@ export default function QueryDetailPage(): React.ReactElement {
           <Button
             onClick={handleRefresh}
             disabled={!phashes}
-            loading={refreshing}
+            loading={refreshing || checking}
             title={!phashes ? 'Phashes not found - cannot refresh' : 'Refresh to find new matches'}
           >
-            {!refreshing && <RefreshIcon />}
-            {refreshing ? 'Refreshing...' : !phashes ? 'Refresh unavailable' : 'Refresh'}
+            {!refreshing && !checking && <RefreshIcon />}
+            {checking ? 'Checking...' : refreshing ? 'Refreshing...' : !phashes ? 'Refresh unavailable' : 'Refresh'}
           </Button>
         }
       />
@@ -378,11 +450,13 @@ export default function QueryDetailPage(): React.ReactElement {
       </StatStrip>
 
       {ads.length === 0 ? (
-        <EmptyState
-          icon={<VideoIcon className="h-6 w-6" />}
-          title="No ads found yet"
-          description="Come back later and click the Refresh button to check for new matches!"
-        />
+        <div role="status">
+          <EmptyState
+            icon={!check || checking ? <Spinner size={24} /> : <VideoIcon className="h-6 w-6" />}
+            {...checkMessage(check)}
+            action={check?.phase === 'failed' ? <Button onClick={startCheck}>Try again</Button> : undefined}
+          />
+        </div>
       ) : (
         <Card>
           <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-4">
