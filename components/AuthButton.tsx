@@ -1,15 +1,18 @@
 "use client"
 import Button from './ui/Button'
+import { AlertIcon } from './ui/Icons'
 import React, { useEffect, useRef, useState } from 'react'
-import { getFirebaseAuth, signOutFirebase } from '../lib/firebaseClient'
+import Spinner from './Spinner'
+import { getFirebaseAuth, signOutFirebase, startSession, describeSignInError, type SignInError } from '../lib/firebaseClient'
 
-export default function AuthButton({ compact = false, variant }: { compact?: boolean, variant?: 'google' }): React.ReactElement | null {
+export default function AuthButton({ compact = false, variant, initialError = null }: { compact?: boolean, variant?: 'google', initialError?: SignInError | null }): React.ReactElement | null {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
   const [email, setEmail] = useState<string | null>(null)
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<SignInError | null>(initialError)
+  const [step, setStep] = useState<'google' | 'access' | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -73,7 +76,7 @@ export default function AuthButton({ compact = false, variant }: { compact?: boo
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
   }, [menuOpen])
 
-  if (loading) return null
+  if (loading && variant !== 'google') return null
 
   if (isConfigured === false) {
     return (
@@ -84,40 +87,20 @@ export default function AuthButton({ compact = false, variant }: { compact?: boo
   }
 
   const onSignIn = async () => {
-    console.log('[AuthButton] Sign in clicked')
     setError(null)
-    setLoading(true)
+    setStep('google')
     try {
       const m = await import('../lib/firebaseClient')
-      const result = await m.signInWithGoogle()
-      console.log('[AuthButton] Sign in completed:', result)
-      
-      // For popup flow (localhost), we get the result immediately
-      if (result?.user) {
-        const idToken = await result.user.getIdToken()
-        console.log('[AuthButton] Got ID token, creating session...')
-        const r = await fetch('/api/auth/session', { 
-          method: 'POST', 
-          credentials: 'same-origin',
-          headers: { 'content-type': 'application/json' }, 
-          body: JSON.stringify({ idToken }) 
-        })
-        if (r.ok) {
-          console.log('[AuthButton] Session created, reloading...')
-          window.location.href = '/'
-        } else {
-          const txt = await r.text()
-          console.error('[AuthButton] Session creation failed:', txt)
-          setError('Failed to create session: ' + txt)
-        }
-      }
-      // For redirect flow (production), the page will redirect away
-    } catch (e: any) {
-      console.error('[AuthButton] Sign in error:', e)
-      setError(String(e?.message ?? e))
-    } finally {
-      setLoading(false)
+      const { user } = await m.signInWithGoogle()
+      setStep('access')
+      const failure = await startSession(await user.getIdToken(), user.email)
+      if (!failure) return // keep the progress state up until the home page loads
+      setError(failure)
+    } catch (e) {
+      console.warn('[AuthButton] Sign in error:', e)
+      setError(describeSignInError(e))
     }
+    setStep(null)
   }
 
   const onSignOut = async () => {
@@ -126,13 +109,26 @@ export default function AuthButton({ compact = false, variant }: { compact?: boo
     window.location.reload()
   }
 
-  if (!email && variant === 'google') {
+  // Ignores `email`: Firebase reports a user before we know they're allowed in
+  if (variant === 'google') {
+    const busy = loading || step !== null
     return (
-      <div className="flex flex-col gap-3">
-        <button type="button" onClick={onSignIn} className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#e2e8f0] bg-[#fff] text-[15px] font-medium text-[#1f1f1f] transition dark:border-transparent hover:-translate-y-px hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#378ADD]/50">
-          <GoogleIcon />Continue with Google
+      <div className="flex flex-col gap-4">
+        {error && (
+          <div role="alert" className="flex gap-2.5 rounded-xl border border-[#b91c1c]/20 bg-[#fef2f2] px-3.5 py-3 text-left text-sm dark:border-[#fca5a5]/25 dark:bg-[#7f1d1d]/40">
+            <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#b91c1c] dark:text-[#fca5a5]" />
+            <div className="min-w-0">
+              <p className="break-words font-medium text-[#991b1b] dark:text-[#fecaca]">{error.title}</p>
+              <p className="mt-0.5 text-[#0f172a]/75 dark:text-[#ffffff]/80">{error.detail}</p>
+            </div>
+          </div>
+        )}
+        <button type="button" onClick={onSignIn} disabled={busy} className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#e2e8f0] bg-[#fff] text-[15px] font-medium text-[#1f1f1f] transition dark:border-transparent enabled:hover:-translate-y-px enabled:hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#378ADD]/50 disabled:cursor-progress">
+          {busy ? <Spinner className="h-5 w-5" /> : <GoogleIcon />}
+          <span aria-live="polite">
+            {step === 'google' ? 'Waiting for Google…' : step === 'access' ? 'Checking your access…' : error?.blocked ? 'Use a different account' : 'Continue with Google'}
+          </span>
         </button>
-        {error && <div role="alert" className="text-sm text-[#b91c1c] dark:text-[#fca5a5]">{error}</div>}
       </div>
     )
   }
@@ -140,9 +136,9 @@ export default function AuthButton({ compact = false, variant }: { compact?: boo
   if (!email) {
     return (
       <div className="flex flex-col gap-2">
-        <Button onClick={onSignIn}>Sign in with Google</Button>
+        <Button onClick={onSignIn} loading={step !== null}>Sign in with Google</Button>
         {!compact && <div className="text-xs text-slate-500">You will be redirected to Google to select an account.</div>}
-        {error && <div className="text-xs text-red-600">{error}</div>}
+        {error && <div className="text-xs text-red-600">{error.title}. {error.detail}</div>}
       </div>
     )
   }

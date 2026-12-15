@@ -110,3 +110,43 @@ export function getCurrentUserEmail(): string | null {
   if (!auth || !auth.currentUser) return null
   return auth.currentUser.email ?? null
 }
+
+export type SignInError = { title: string, detail: string, blocked?: boolean }
+
+// Swaps a Firebase ID token for our session cookie and goes home. On failure, signs out of Firebase and returns what to tell the user.
+export async function startSession(idToken: string, email?: string | null): Promise<SignInError | null> {
+  let status = 0
+  try {
+    const r = await fetch('/api/auth/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }) })
+    if (r.ok) {
+      window.location.href = '/'
+      return null
+    }
+    status = r.status
+    const body = await r.json().catch(() => null)
+    if (body?.message === 'Account not allowed') {
+      return { title: `${email || 'This account'} doesn’t have access`, detail: 'Use your work account, or ask your admin to add this email.', blocked: true }
+    }
+  } catch (e) {
+    console.warn('[startSession] request failed', e)
+  } finally {
+    if (status) await signOutFirebase().catch(e => console.warn('[startSession] sign out failed', e))
+  }
+  return status
+    ? { title: 'Sign-in didn’t go through', detail: 'Something went wrong on our side. Try again in a moment.' }
+    : { title: 'Can’t reach the server', detail: 'Check your internet connection, then try again.' }
+}
+
+export function describeSignInError(e: any): SignInError {
+  switch (e?.code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return { title: 'Sign-in wasn’t finished', detail: 'The Google window closed early. Try again when you’re ready.' }
+    case 'auth/popup-blocked':
+      return { title: 'Your browser blocked the Google window', detail: 'Allow pop-ups for this site, then try again.' }
+    case 'auth/network-request-failed':
+      return { title: 'Can’t reach Google', detail: 'Check your internet connection, then try again.' }
+    default:
+      return { title: 'Sign-in didn’t go through', detail: 'Try again in a moment.' }
+  }
+}

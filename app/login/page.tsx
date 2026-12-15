@@ -2,10 +2,11 @@
 import React, { useEffect, useState } from 'react'
 import AuthButton from '../../components/AuthButton'
 import Spinner from '../../components/Spinner'
+import type { SignInError } from '../../lib/firebaseClient'
 
 export default function LoginPage(): React.ReactElement {
   const [processing, setProcessing] = useState(true)
-  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<SignInError | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -37,20 +38,12 @@ export default function LoginPage(): React.ReactElement {
           const idToken = await m2.getIdToken()
           console.log('[LoginPage] Firebase current user idToken check ->', idToken ? 'present' : 'none')
           if (idToken) {
-            try {
-              const r = await fetch('/api/auth/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }) })
-              const txt = await r.text()
-              console.log('[LoginPage] /api/auth/session response for current user:', r.status, txt)
-              if (r.ok) {
-                console.log('[LoginPage] Session created from current Firebase user, redirecting...')
-                window.location.href = '/'
-                return
-              }
-              // Saved Firebase user can't make a session: sign it out so the Google sign-in button shows
-              await m2.signOutFirebase()
-            } catch (e) {
-              console.warn('[LoginPage] Failed to create session from current user', e)
+            const failure = await m2.startSession(idToken, m2.getCurrentUserEmail())
+            if (mounted && failure) {
+              setError(failure)
+              setProcessing(false)
             }
+            return
           }
         } catch (e) {
           console.warn('[LoginPage] Could not check current Firebase user idToken', e)
@@ -69,17 +62,10 @@ export default function LoginPage(): React.ReactElement {
         console.log('[LoginPage] handleRedirectResult ->', res)
         if (res?.token) {
           console.log('[LoginPage] Token received, exchanging for session cookie...')
-          // exchange token for session cookie
-          const r = await fetch('/api/auth/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: res.token }) })
-          const txt = await r.text()
-          console.log('[LoginPage] /api/auth/session response:', r.status, txt)
-          if (!r.ok) {
-            console.error('[LoginPage] Session creation failed:', r.status, txt)
-            if (mounted) setMessage(`Failed to create session: ${txt}`)
-          } else {
-            console.log('[LoginPage] Session created successfully, redirecting to home...')
-            // redirect to home
-            window.location.href = '/'
+          const failure = await m.startSession(res.token, res.email)
+          if (mounted && failure) {
+            setError(failure)
+            setProcessing(false)
           }
         } else {
           console.log('[LoginPage] No token received from redirect result')
@@ -87,7 +73,7 @@ export default function LoginPage(): React.ReactElement {
         }
       } catch (e: any) {
         console.error('[LoginPage] Redirect handling failed:', e)
-        if (mounted) setMessage(String(e?.message ?? e))
+        if (mounted) setError((await import('../../lib/firebaseClient')).describeSignInError(e))
         if (mounted) setProcessing(false)
       }
     })()
@@ -105,11 +91,10 @@ export default function LoginPage(): React.ReactElement {
       <div className="relative w-full max-w-[380px] rounded-[20px] border border-[#ffffff]/90 bg-[#ffffff]/65 px-9 pb-10 pt-11 text-center text-[#0f172a] shadow-[0_30px_80px_rgba(16,40,80,0.15)] dark:border-[#ffffff]/20 dark:bg-[#ffffff]/10 dark:text-[#ffffff] dark:shadow-[0_30px_80px_rgba(0,0,0,0.35)] backdrop-blur-xl">
         <div aria-hidden="true" className="mx-auto mb-4 flex h-[52px] w-[52px] items-center justify-center rounded-[14px] bg-gradient-to-br from-[#378ADD] to-[#1D9E75] text-2xl font-semibold text-[#fff]">C</div>
         <h1 className="text-[22px] font-semibold tracking-tight">Closer Ad Library</h1>
-        <p className="mb-8 mt-1.5 text-[15px] text-[#0f172a]/70 dark:text-[#ffffff]/70">Welcome back</p>
+        <p className="mb-8 mt-1.5 text-[15px] text-[#0f172a]/70 dark:text-[#ffffff]/70">Sign in to continue</p>
         {processing
-          ? <div className="flex h-12 items-center justify-center gap-2 text-sm opacity-80"><Spinner className="h-4 w-4" /> Signing you in…</div>
-          : <AuthButton variant="google" />}
-        {message && <div role="alert" className="mt-3 text-sm text-[#b91c1c] dark:text-[#fca5a5]">{message}</div>}
+          ? <div role="status" className="flex h-12 items-center justify-center gap-2 text-sm opacity-80"><Spinner className="h-4 w-4" /> Checking your sign-in…</div>
+          : <AuthButton variant="google" initialError={error} />}
       </div>
     </div>
   )
