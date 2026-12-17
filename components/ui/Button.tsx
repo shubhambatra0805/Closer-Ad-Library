@@ -1,4 +1,3 @@
-"use client"
 import React from 'react'
 import Spinner from '../Spinner'
 
@@ -11,6 +10,10 @@ const variants: Record<Variant, string> = {
   icon: 'glass-edge glass-sheen h-8 w-8 rounded-full bg-white/80 backdrop-blur-md shadow-glass-xs text-slate-600 hover:text-slate-900 hover:bg-white',
 }
 
+// For links that should look like buttons (no "use client" here, so server components can call it too)
+export const buttonClass = (variant: Variant = 'primary', className = '') =>
+  `inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`
+
 type Props = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant, loading?: boolean }
 
 export default function Button({ variant = 'primary', loading = false, className = '', children, disabled, ...rest }: Props) {
@@ -18,7 +21,7 @@ export default function Button({ variant = 'primary', loading = false, className
     <button
       {...rest}
       disabled={disabled || loading}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={buttonClass(variant, className)}
     >
       {loading && <Spinner className="h-4 w-4" />}
       {variant === 'icon' && loading ? null : children}
