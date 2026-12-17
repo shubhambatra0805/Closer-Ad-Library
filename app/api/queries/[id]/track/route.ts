@@ -64,16 +64,19 @@ export async function POST(
 
     // Store tracked ad in subcollection
     const trackedAdRef = queryRef.collection('tracked_ads').doc(adId)
+    // Tracking an ad again must not wipe its recorded live/paused stretches or saved details
+    const existing = (await trackedAdRef.get()).data()
     await trackedAdRef.set({
+      ...existing,
       adId,
-      adInfo: adInfo || null,
-      preview: preview || null,
+      adInfo: adInfo || existing?.adInfo || null,
+      preview: preview || existing?.preview || null,
       isEmpty: isEmpty || false,
-      addedAt: new Date().toISOString(),
-      lastFetched: null,
-      liveAdInfo: null,
-      runs: updateRuns(null, adInfo),
-      runsCheckedAt: new Date().toISOString()
+      addedAt: existing?.addedAt ?? new Date().toISOString(),
+      lastFetched: adInfo ? new Date().toISOString() : existing?.lastFetched ?? null,
+      liveAdInfo: adInfo ? null : existing?.liveAdInfo ?? null,
+      runs: updateRuns(existing?.runs, adInfo, existing?.runsCheckedAt),
+      runsCheckedAt: adInfo || !existing ? new Date().toISOString() : existing.runsCheckedAt ?? null
     })
 
     // Also add adId to tracked_ads array in query document for quick reference
@@ -162,7 +165,7 @@ export async function PATCH(
     // Apply updates using merge semantics so we don't lose other fields
     await trackedAdRef.set(updates, { merge: true })
 
-    return NextResponse.json({ success: true, queryId, adId })
+    return NextResponse.json({ success: true, queryId, adId, runs: updates.runs })
   } catch (err: any) {
     console.error('Error updating ad:', err)
     return NextResponse.json(
