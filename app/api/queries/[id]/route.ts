@@ -69,20 +69,18 @@ export async function GET(
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 })
     }
 
-    try { await autoTrackConfirmed(queryRef, queryData, req.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', queryId, e) }
-
     // Get tracked ads from subcollection
     const trackedAdsSnapshot = await queryRef.collection('tracked_ads').get()
-    const trackedAds = trackedAdsSnapshot.docs.map(doc => ({
-      ...doc.data(),
-      id: doc.id
-    }))
+    const ads = new Map<string, any>(trackedAdsSnapshot.docs.map(doc => [doc.id, doc.data()]))
+    try { await autoTrackConfirmed(queryRef, queryData, ads, req.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', queryId, e) }
+    const trackedAds = [...ads].map(([id, ad]) => ({ ...ad, id }))
 
     // Cloud Run may write Timestamps; the UI expects ISO strings
     const iso = (v: any) => (typeof v?.toDate === 'function' ? v.toDate().toISOString() : v)
     return NextResponse.json({
       queryId,
       ...queryData,
+      created_at: queryDoc.createTime?.toDate().toISOString() ?? null,
       last_queried: iso(queryData?.last_queried),
       last_refreshed: iso(queryData?.last_refreshed),
       tracked_ads: trackedAds

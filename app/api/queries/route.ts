@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { autoTrackConfirmed } from '../../../lib/autoTrack'
+import { runPool } from '../../../lib/pool'
 
 const COLLECTION = process.env.FIRESTORE_COLLECTION || 'queries'
 
@@ -48,28 +49,26 @@ export async function GET(request: Request) {
     const snapshot = await firestore.collection(COLLECTION).where('uid', '==', uid).orderBy('last_queried', 'desc').limit(limit).get()
     const items: any[] = []
     
-    // Fetch each query with its tracked ads from subcollection
-    for (const doc of snapshot.docs) {
+    // Fetch each query with its tracked ads from subcollection, 10 at a time; the index keeps newest-first order
+    await runPool([...snapshot.docs.entries()], 10, async ([i, doc]) => {
       const data = doc.data()
-      try { await autoTrackConfirmed(doc.ref, data, request.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', doc.id, e) }
-      
       // Get tracked ads from subcollection
-      const trackedAdsSnapshot = await firestore.collection(COLLECTION).doc(doc.id).collection('tracked_ads').get()
-      const trackedAds = trackedAdsSnapshot.docs.map(adDoc => ({
-        ...adDoc.data(),
-        id: adDoc.id
-      }))
+      const trackedAdsSnapshot = await doc.ref.collection('tracked_ads').get()
+      const ads = new Map<string, any>(trackedAdsSnapshot.docs.map(adDoc => [adDoc.id, adDoc.data()]))
+      try { await autoTrackConfirmed(doc.ref, data, ads, request.headers.get('cookie')) } catch (e) { console.warn('autoTrack failed for', doc.id, e) }
+      const trackedAds = [...ads].map(([id, ad]) => ({ ...ad, id }))
       
       // Cloud Run writes some dates as Firestore Timestamps, the app writes ISO strings; send ISO so the UI never shows "Invalid Date"
       const iso = (v: any) => (typeof v?.toDate === 'function' ? v.toDate().toISOString() : v)
-      items.push({
+      items[i] = {
         id: doc.id,
         ...data,
+        created_at: doc.createTime?.toDate().toISOString() ?? null,
         last_queried: iso(data.last_queried),
         last_refreshed: iso(data.last_refreshed),
         tracked_ads: trackedAds
-      })
-    }
+      }
+    })
     
     return NextResponse.json({ items })
   } catch (err: any) {
