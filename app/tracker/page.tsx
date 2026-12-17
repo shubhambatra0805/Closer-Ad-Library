@@ -1,7 +1,7 @@
 import TrackerAds from '../../components/TrackerAds'
 
 export const metadata = {
-  title: 'Tracker Ads'
+  title: 'Tracked videos | Closer Ad Library'
 }
 
 export default function Page() {
