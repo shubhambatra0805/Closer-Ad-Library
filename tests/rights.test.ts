@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 // @ts-ignore -- node --test runs .ts imports directly; tsc wants allowImportingTsExtensions
-import { updateRuns, activeDays, rightsStatus, runsFor } from '../lib/rights.ts'
+import { updateRuns, activeDays, rightsStatus, rightsNote, runsFor } from '../lib/rights.ts'
 
 // Noon IST on 1 Dec 2026, so day boundaries are unambiguous
 const D1 = Date.UTC(2026, 11, 1, 6, 30)
@@ -44,4 +44,12 @@ test('overlapping ads count each day once; exceeded flips past the limit', () =>
 test('ads saved before runs existed fall back to Meta dates', () => {
   assert.deepEqual(runsFor({}, { isActive: false, startDate: sec(D1), endDate: sec(D1 + DAY) }), [{ start: iso(D1), end: iso(D1 + DAY) }])
   assert.deepEqual(runsFor({ runs: [{ start: iso(D1), end: null }] }, null), [{ start: iso(D1), end: null }])
+})
+
+test('rights note: end date while live, paused, not started, over', () => {
+  assert.match(rightsNote(200, 98, true, Date.UTC(2026, 11, 17, 6, 30)), /Mar 29, 2027/)
+  assert.match(rightsNote(10, 10, true, D1), /Dec 1, 2026/, 'last day is today')
+  assert.match(rightsNote(200, 71, false), /paused/)
+  assert.match(rightsNote(200, 0, false), /start counting/)
+  assert.match(rightsNote(90, 98, true), /8 days past.*still live/)
 })

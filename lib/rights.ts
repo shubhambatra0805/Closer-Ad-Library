@@ -63,3 +63,14 @@ export function rightsStatus(totalDays: number | null | undefined, runs: Run[], 
   return { used, remaining, exceeded: remaining < 0 }
 }
 
+
+/** One sentence on where the rights count stands. Today is already in `used` while an ad is live. */
+export function rightsNote(totalDays: number, used: number, live: boolean, now = Date.now()): string {
+  const left = totalDays - used
+  if (left < 0) return `Ads have run ${-left} ${left === -1 ? 'day' : 'days'} past the rights period.${live ? ' An ad is still live.' : ''}`
+  if (live) {
+    const end = new Date(now + left * 86_400_000).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' })
+    return `If an ad stays live every day, rights end on ${end}.`
+  }
+  return used ? 'The count is paused because no ad is live.' : 'Days start counting when an ad goes live.'
+}
