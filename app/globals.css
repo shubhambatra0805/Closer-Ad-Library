@@ -26,6 +26,7 @@
   }
   .shadow-glass { box-shadow: 0 8px 24px rgb(32 48 74 / 0.07); }
   .shadow-glass-xs { box-shadow: 0 0 2px rgb(0 0 0 / 0.15); }
+  .shadow-menu { box-shadow: 0 8px 28px rgb(0 0 0 / 0.1); }
   .shadow-button-inset { box-shadow: inset 0 1px 4px rgb(0 0 0 / 0.25); }
   /* brand-v2 --elevation-concave-glass: dark recess top-left, lit lip bottom-right */
   /* Softened for white cards: a faint top-left recess, a lit bottom-right lip, and a hairline edge */
@@ -41,6 +42,21 @@
 .animate-toast-in { animation: toast-in 200ms ease-out both; }
 .animate-toast-out { animation: toast-out 200ms ease-in both; }
 @media (prefers-reduced-motion: reduce) { .animate-toast-in, .animate-toast-out { animation: none; } }
+
+/* Dropdown menu enter (components/ui/Dropdown.tsx) */
+@keyframes rise { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: none; } }
+.animate-rise { animation: rise 300ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-rise { animation: none; } }
+
+/* Tooltip enter (components/ui/Tooltip.tsx) */
+@keyframes tooltip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.animate-tooltip { animation: tooltip-in 140ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-tooltip { animation: none; } }
+
+/* Rights bar fills from empty when a row appears (components/TrackerAds.tsx) */
+@keyframes meter-fill { from { width: 0; } }
+.animate-meter-fill { animation: meter-fill 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .animate-meter-fill { animation: none; } }
 
 @keyframes upload-slide {
   0% { transform: translateX(-100%); }

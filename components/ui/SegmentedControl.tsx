@@ -31,7 +31,7 @@ export default function SegmentedControl<T extends string>({ value, onChange, op
         const active = o.value === value
         return (
           <button key={o.value} type="button" role="radio" aria-checked={active} onClick={() => onChange(o.value)}
-            className={`relative inline-flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 sm:flex-none ${active ? 'text-primary-600' : 'text-slate-600 hover:text-slate-900'}`}>
+            className={`relative inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-2 py-1.5 text-sm font-medium transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 sm:flex-none sm:px-3 ${active ? 'text-primary-600' : 'text-slate-600 hover:text-slate-900'}`}>
             {o.icon}{o.label}
           </button>
         )

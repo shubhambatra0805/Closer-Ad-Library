@@ -2,6 +2,7 @@ import React from 'react'
 import './globals.css'
 import SideNav from '../components/SideNav'
 import { ToastProvider } from '../components/ui/Toast'
+import { TooltipProvider } from '../components/ui/Tooltip'
 // import ThemeToggle from '../components/ThemeToggle'
 
 export const metadata = {
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
         {/* <script dangerouslySetInnerHTML={{ __html: `try{var t=localStorage.theme;if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}` }} /> */}
       </head>
       <body className="antialiased font-sans bg-slate-50 text-slate-900 h-screen overflow-hidden">
+        <TooltipProvider>
         <ToastProvider>
         {/* <ThemeToggle /> */}
         <div className="flex h-screen flex-col md:flex-row">
@@ -26,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
           </main>
         </div>
         </ToastProvider>
+        </TooltipProvider>
       </body>
     </html>
   )

@@ -1,5 +1,6 @@
 "use client"
 import React, { useState } from 'react'
+import Tooltip from './Tooltip'
 import { CopyIcon, CheckIcon } from './Icons'
 
 export default function CopyableId({ label, value, display }: { label: string, value: string, display?: string }) {
@@ -14,7 +15,7 @@ export default function CopyableId({ label, value, display }: { label: string, v
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className="text-slate-400">{label}</span>
-      <span className="font-mono text-slate-700" title={value}>{display ?? value}</span>
+      <Tooltip content={value}><span className="font-mono text-slate-700">{display ?? value}</span></Tooltip>
       <button type="button" onClick={copy} aria-label={`Copy ${label}`} className="rounded-md p-0.5 text-slate-400 transition-colors hover:bg-white/70 hover:text-primary-600">
         {copied ? <CheckIcon className="h-3.5 w-3.5 text-emerald-600" /> : <CopyIcon className="h-3.5 w-3.5" />}
       </button>

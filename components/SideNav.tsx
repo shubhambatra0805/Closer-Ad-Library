@@ -3,6 +3,7 @@ import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AuthButton from './AuthButton'
+import Tooltip from './ui/Tooltip'
 import { ListIcon, SearchIcon, VideoIcon } from './ui/Icons'
 
 const navItems = [
@@ -33,7 +34,12 @@ export default function SideNav(): React.ReactElement | null {
       </aside>
       <nav className="md:hidden flex items-center gap-1 border-b border-slate-200 bg-white px-3 py-2" aria-label="Main">
         {navItems.map(({ href, label, Icon }) => (
-          <Link key={href} href={href} className={cls(!!isActive(href))}><Icon className="h-4 w-4" />{label}</Link>
+          <Tooltip key={href} content={label}>
+            <Link href={href} className={cls(!!isActive(href))} aria-current={isActive(href) ? 'page' : undefined}>
+              {/* Only the current page shows its label until there's room for all three */}
+              <Icon className="h-5 w-5 shrink-0" /><span className={isActive(href) ? '' : 'sr-only sm:not-sr-only'}>{label}</span>
+            </Link>
+          </Tooltip>
         ))}
         <div className="ml-auto"><AuthButton compact /></div>
       </nav>
