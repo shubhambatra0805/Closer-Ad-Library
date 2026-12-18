@@ -416,6 +416,27 @@ export default function QueryDetailPage(): React.ReactElement {
     }
   }
 
+  const rows = ads.map(ad => {
+    // Use liveAdInfo if available, otherwise use adInfo
+    const info = ad.liveAdInfo || ad.adInfo
+    return {
+      ad,
+      pageName: info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? '',
+      pagePic: info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? '',
+      start: getAdStartDate(info),
+      end: adEndDate(info),
+      caption: ([info?.snapshot?.title, info?.snapshot?.body?.text, info?.snapshot?.body].find(v => typeof v === 'string' && v.trim() && !v.includes('{{')) ?? null) as string | null,
+      // shortcut: Meta ad data rarely carries the IG username, so @handle shows only when one of these fields exists
+      handle: (info?.snapshot?.instagram_handle ?? info?.instagramHandle ?? info?.instagram_username ?? null) as string | null,
+      isActive: typeof info?.isActive === 'boolean' ? info.isActive : null,
+    }
+  })
+  const title = rows.find(r => r.pageName)?.pageName || brandName || 'Video details'
+
+  // Client page, so no metadata export: name the tab after the video instead of the generic app title
+  const tabTitle = loading ? 'Video details' : error?.startsWith('This video') ? 'Video not found' : error ? 'Video details' : title
+  useEffect(() => { document.title = `${tabTitle} | Closer Ad Library` }, [tabTitle])
+
   const backLink = <BackLink onClick={() => router.push('/tracker')}>Back to all videos</BackLink>
 
   if (loading) {
@@ -448,22 +469,6 @@ export default function QueryDetailPage(): React.ReactElement {
   const devPreClass = 'mt-2 max-h-48 overflow-auto rounded-lg bg-white p-2 text-xs ring-1 ring-slate-200'
   const devResponse = process.env.NODE_ENV === 'development' ? (window as any).__devQueryResponse : null
 
-  const rows = ads.map(ad => {
-    // Use liveAdInfo if available, otherwise use adInfo
-    const info = ad.liveAdInfo || ad.adInfo
-    return {
-      ad,
-      pageName: info?.snapshot?.page_name ?? info?.snapshot?.current_page_name ?? info?.page_name ?? info?.pageName ?? '',
-      pagePic: info?.snapshot?.page_profile_picture_url ?? info?.snapshot?.page_profile_image_url ?? '',
-      start: getAdStartDate(info),
-      end: adEndDate(info),
-      caption: ([info?.snapshot?.title, info?.snapshot?.body?.text, info?.snapshot?.body].find(v => typeof v === 'string' && v.trim() && !v.includes('{{')) ?? null) as string | null,
-      // shortcut: Meta ad data rarely carries the IG username, so @handle shows only when one of these fields exists
-      handle: (info?.snapshot?.instagram_handle ?? info?.instagramHandle ?? info?.instagram_username ?? null) as string | null,
-      isActive: typeof info?.isActive === 'boolean' ? info.isActive : null,
-    }
-  })
-  const title = rows.find(r => r.pageName)?.pageName || brandName || 'Video details'
   const liveCount = rows.filter(r => r.isActive).length
   const endedCount = rows.filter(r => r.isActive === false).length
   const live = liveCount > 0
