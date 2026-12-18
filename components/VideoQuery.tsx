@@ -11,7 +11,7 @@ import PageHeader from './ui/PageHeader'
 import Alert from './ui/Alert'
 import SegmentedControl from './ui/SegmentedControl'
 import { Field, Input } from './ui/Field'
-import { DriveIcon, InstagramIcon, SearchIcon, UploadIcon } from './ui/Icons'
+import { InstagramIcon, SearchIcon, UploadIcon } from './ui/Icons'
 
 export default function VideoQuery(): React.ReactElement {
   const router = useRouter()
@@ -20,17 +20,8 @@ export default function VideoQuery(): React.ReactElement {
   const [days, setDays] = useState<number>(30)
   
   // Upload mode: 'file' or 'instagram'
-  const [uploadMode, setUploadMode] = useState<'file' | 'instagram' | 'drive'>('file')
+  const [uploadMode, setUploadMode] = useState<'file' | 'instagram'>('file')
   const [instagramUrl, setInstagramUrl] = useState('')
-  const [driveUrl, setDriveUrl] = useState('')
-  const [driveJobId, setDriveJobId] = useState<string | null>(null)
-  const [driveJobStatus, setDriveJobStatus] = useState<string | null>(null)
-  const [driveJobStage, setDriveJobStage] = useState<string | null>(null)
-  const [driveJobError, setDriveJobError] = useState<string | null>(null)
-  const [driveJobBytes, setDriveJobBytes] = useState<number | null>(null)
-  const [driveJobTotalBytes, setDriveJobTotalBytes] = useState<number | null>(null)
-  const drivePollRef = useRef<number | null>(null)
-  const driveImportsEnabled = true
   
   const [file, setFile] = useState<File | null>(null)
   // We'll upload files to GCS by default and notify the server (avoids Vercel payload limits)
@@ -68,12 +59,6 @@ export default function VideoQuery(): React.ReactElement {
       }
     }
   }, [])
-
-  React.useEffect(() => {
-    if (!driveImportsEnabled && uploadMode === 'drive') {
-      setUploadMode('file')
-    }
-  }, [driveImportsEnabled, uploadMode])
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [copySuccess, setCopySuccess] = useState<string>('')
@@ -247,17 +232,14 @@ export default function VideoQuery(): React.ReactElement {
     
     if (uploadMode === 'file') {
       if (!file) return setError('Please pick a video file to upload')
-    } else if (uploadMode === 'instagram') {
-      if (!instagramUrl) return setError('Please enter an Instagram reel URL')
     } else {
-      if (!driveUrl) return setError('Please enter a Google Drive link')
+      if (!instagramUrl) return setError('Please enter an Instagram reel URL')
     }
     
     if (!pageId) return setError('Please select a brand (required)')
 
     setLoading(true)
     if (uploadMode === 'instagram') setStatusMessage('Downloading Instagram reel...')
-    else if (uploadMode === 'drive') setStatusMessage('Starting Google Drive import...')
     else setStatusMessage('Preparing upload to GCS...')
     setResults(null)
     
@@ -286,51 +268,6 @@ export default function VideoQuery(): React.ReactElement {
         setGcsPath(finalGcsPath)
         
         console.log('[VideoQuery] Instagram reel downloaded and uploaded to GCS:', finalGcsPath)
-      } else if (uploadMode === 'drive') {
-        setStatusMessage('Starting Google Drive import...')
-        setDriveJobError(null)
-        setDriveJobBytes(null)
-        setDriveJobTotalBytes(null)
-
-        const createRes = await fetch('/api/drive-import/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ driveUrl })
-        })
-        if (!createRes.ok) {
-          const errorText = await createRes.text()
-          console.error('[VideoQuery] drive create failed:', errorText)
-          throw new Error("Couldn't open this Drive file. Set sharing to “Anyone with the link”, then try again.")
-        }
-        const createData = await createRes.json()
-        const jobId = createData?.jobId
-        if (!jobId) throw new Error('Failed to start Google Drive import')
-
-        setDriveJobId(jobId)
-        setDriveJobStatus('queued')
-        setDriveJobStage('queued')
-        startDrivePolling(jobId)
-
-        setStatusMessage('Importing from Google Drive...')
-        const runRes = await fetch('/api/drive-import/run', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jobId })
-        })
-        if (!runRes.ok) {
-          const errorText = await runRes.text()
-          let message = errorText
-          try {
-            const parsed = JSON.parse(errorText)
-            message = parsed?.error || parsed?.message || errorText
-          } catch {
-            // keep text
-          }
-          console.error('[VideoQuery] drive run failed:', message)
-          throw new Error("The Drive import stopped partway. Use Retry to continue.")
-        }
-        const driveData = await runRes.json()
-        finalGcsPath = driveData.gcsPath
       } else {
         // Handle file upload
         finalGcsPath = await uploadFileToGcs(file!)
@@ -432,7 +369,6 @@ export default function VideoQuery(): React.ReactElement {
       setLoading(false)
       setIsUploading(false)
       xhrRef.current = null
-      stopDrivePolling()
       // clear status after a short delay to avoid UI getting stuck
       setTimeout(() => setStatusMessage(null), 3000)
     }
@@ -446,61 +382,7 @@ export default function VideoQuery(): React.ReactElement {
     setAdInfos(null)
     setActiveAdId(null)
     setError(null)
-    setDriveJobId(null)
-    setDriveJobStatus(null)
-    setDriveJobStage(null)
-    setDriveJobError(null)
-    setDriveJobBytes(null)
-    setDriveJobTotalBytes(null)
-    stopDrivePolling()
-    setDriveUrl('')
     if (fileInputRef.current) fileInputRef.current.value = ''
-  }
-
-  const stopDrivePolling = () => {
-    if (drivePollRef.current) {
-      window.clearInterval(drivePollRef.current)
-      drivePollRef.current = null
-    }
-  }
-
-  const startDrivePolling = (jobId: string) => {
-    if (drivePollRef.current) window.clearInterval(drivePollRef.current)
-    drivePollRef.current = window.setInterval(async () => {
-      try {
-        const res = await fetch(`/api/drive-import/status?jobId=${encodeURIComponent(jobId)}`)
-        if (!res.ok) return
-        const data = await res.json()
-        setDriveJobStatus(data?.status || null)
-        setDriveJobStage(data?.stage || null)
-        setDriveJobError(data?.error || null)
-        setDriveJobBytes(Number.isFinite(data?.bytesReceived) ? data.bytesReceived : null)
-        setDriveJobTotalBytes(Number.isFinite(data?.totalBytes) ? data.totalBytes : null)
-        if (data?.status === 'done' || data?.status === 'failed') {
-          stopDrivePolling()
-        }
-      } catch {
-        // ignore polling errors
-      }
-    }, 2000)
-  }
-
-  const retryDriveImport = async () => {
-    if (!driveJobId) return
-    setDriveJobError(null)
-    setStatusMessage('Retrying Google Drive import...')
-    startDrivePolling(driveJobId)
-    try {
-      const runRes = await fetch('/api/drive-import/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId: driveJobId })
-      })
-      if (!runRes.ok) throw new Error(await runRes.text())
-    } catch (err: any) {
-      console.error('[VideoQuery] drive retry failed:', err)
-      setDriveJobError("Retry didn't work. Check the file is still shared, then try again.")
-    }
   }
 
   // Debounced search: triggers 500ms after the last keystroke
@@ -549,7 +431,6 @@ export default function VideoQuery(): React.ReactElement {
         brandSearchAbortRef.current.abort()
         brandSearchAbortRef.current = null
       }
-      stopDrivePolling()
     }
   }, [])
 
@@ -790,13 +671,13 @@ export default function VideoQuery(): React.ReactElement {
   // Load tracked ads on mount
   React.useEffect(() => { fetchTrackedAds() }, [])
 
-  const resetForm = () => { setFile(null); setInstagramUrl(''); setDriveUrl(''); setResults(null); setImageItems(null); setAdInfos(null); setActiveAdId(null); setError(null); setPageId(''); setSelectedBrand(null); setSearchQuery(''); setSearchResults(null); if (fileInputRef.current) fileInputRef.current.value = '' }
+  const resetForm = () => { setFile(null); setInstagramUrl(''); setResults(null); setImageItems(null); setAdInfos(null); setActiveAdId(null); setError(null); setPageId(''); setSelectedBrand(null); setSearchQuery(''); setSearchResults(null); if (fileInputRef.current) fileInputRef.current.value = '' }
 
   return (
     <div>
       <PageHeader
         title="Track new video"
-        meta={<span className="text-sm text-slate-500">Add a video file, an Instagram reel link, or a Google Drive link. We'll check it against live ads to find where it's running.</span>}
+        meta={<span className="text-sm text-slate-500">Add a video file or an Instagram reel link. We'll check it against live ads to find where it's running.</span>}
       />
       <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <form onSubmit={submit}>
@@ -809,7 +690,6 @@ export default function VideoQuery(): React.ReactElement {
               options={[
                 { value: 'file', label: 'Upload File', icon: <UploadIcon /> },
                 { value: 'instagram', label: 'Instagram Reel URL', icon: <InstagramIcon /> },
-                { value: 'drive', label: 'Google Drive Link', icon: <DriveIcon /> },
               ]}
             />
           </Field>
@@ -865,7 +745,7 @@ export default function VideoQuery(): React.ReactElement {
                 </div>
               )}
             </Field>
-          ) : uploadMode === 'instagram' ? (
+          ) : (
             <Field label="Instagram Reel URL" hint="Paste the Instagram reel URL here. We'll automatically download the highest quality version.">
               <Input
                 type="text"
@@ -875,44 +755,6 @@ export default function VideoQuery(): React.ReactElement {
                 icon={<InstagramIcon />}
               />
             </Field>
-          ) : (
-            <div>
-              <Field label="Google Drive Video Link" hint='Make sure sharing is set to "Anyone with the link" so the download can be verified in the browser.'>
-                <Input
-                  type="text"
-                  value={driveUrl}
-                  onChange={(e) => setDriveUrl(e.target.value)}
-                  placeholder="https://drive.google.com/file/d/.../view"
-                  icon={<DriveIcon />}
-                />
-              </Field>
-              {driveJobId && (
-                <div className={`mt-4 rounded-xl border p-3 text-sm ${driveJobStatus === 'failed' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-medium text-slate-800">Import status: {driveJobStatus || 'pending'}</div>
-                      {driveJobStage && <div className="text-xs text-slate-500">Stage: {driveJobStage}</div>}
-                    </div>
-                    {driveJobStatus === 'failed' && (
-                      <div className="flex items-center gap-2">
-                        <Button type="button" onClick={retryDriveImport}>Retry</Button>
-                      </div>
-                    )}
-                  </div>
-                  {driveJobError && <div className="mt-2 text-xs text-red-600">{driveJobError}</div>}
-                  {driveJobBytes !== null && driveJobTotalBytes !== null && driveJobTotalBytes > 0 && (
-                    <div className="mt-3">
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                        <div className="h-full rounded-full bg-primary-500 transition-[width]" style={{ width: `${Math.min(100, Math.round((driveJobBytes / driveJobTotalBytes) * 100))}%` }} />
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {Math.round((driveJobBytes / (1024 * 1024)) * 10) / 10} MB / {Math.round((driveJobTotalBytes / (1024 * 1024)) * 10) / 10} MB
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]">
@@ -994,9 +836,9 @@ export default function VideoQuery(): React.ReactElement {
             <Button
               type="submit"
               loading={loading}
-              disabled={loading || !pageId || (uploadMode === 'file' ? !file : uploadMode === 'instagram' ? !instagramUrl : !driveUrl)}
+              disabled={loading || !pageId || (uploadMode === 'file' ? !file : !instagramUrl)}
             >
-              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : uploadMode === 'drive' ? 'Downloading...' : 'Uploading…') : 'Track video'}
+              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : 'Uploading…') : 'Track video'}
             </Button>
           </div>
         </form>
