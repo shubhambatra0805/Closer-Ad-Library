@@ -128,7 +128,7 @@ export default function TrackerAds(): React.ReactElement {
       const headers: Record<string,string> = token ? { Authorization: `Bearer ${token}` } : {}
       const res = await fetch('/api/queries', { headers })
       // Expired session: send the user to sign in again instead of showing an error
-      if (res.status === 401) { window.location.href = '/login'; return null }
+      if (res.status === 401) { window.location.replace('/login?reason=expired'); return null }
       if (!res.ok) throw new Error(await res.text())
       const json = await res.json()
       const items = json.items ?? []

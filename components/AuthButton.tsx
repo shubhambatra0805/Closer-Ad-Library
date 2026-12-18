@@ -3,9 +3,11 @@ import Button from './ui/Button'
 import { AlertIcon } from './ui/Icons'
 import React, { useEffect, useRef, useState } from 'react'
 import Spinner from './Spinner'
+import { useToast } from './ui/Toast'
 import { getFirebaseAuth, signOutFirebase, startSession, describeSignInError, type SignInError } from '../lib/firebaseClient'
 
 export default function AuthButton({ compact = false, variant, initialError = null }: { compact?: boolean, variant?: 'google', initialError?: SignInError | null }): React.ReactElement | null {
+  const toast = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
@@ -104,9 +106,14 @@ export default function AuthButton({ compact = false, variant, initialError = nu
   }
 
   const onSignOut = async () => {
-    await fetch('/api/auth/session', { method: 'DELETE' })
+    const res = await fetch('/api/auth/session', { method: 'DELETE' }).catch(() => null)
+    if (!res?.ok) {
+      toast({ tone: 'error', title: "Couldn't sign you out", message: 'Please try again.' })
+      return
+    }
     await signOutFirebase()
-    window.location.reload()
+    // replace, not reload: drops the private page from history so Back can't return to it
+    window.location.replace('/login?reason=signed-out')
   }
 
   // Ignores `email`: Firebase reports a user before we know they're allowed in

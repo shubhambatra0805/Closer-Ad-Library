@@ -116,7 +116,7 @@ export default function QueryDetailPage(): React.ReactElement {
   const callCheck = async (method: 'GET' | 'POST') => {
     const token = await (await import('../../../lib/firebaseClient')).getIdToken()
     const res = await fetch(`/api/queries/${encodeURIComponent(queryId)}/check-latest`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {} })
-    if (res.status === 401) window.location.href = '/login'
+    if (res.status === 401) window.location.replace('/login?reason=expired')
     if (!res.ok) throw new Error(`Latest ads check failed (${res.status})`)
     return res.json()
   }
@@ -170,7 +170,7 @@ export default function QueryDetailPage(): React.ReactElement {
 
       // Fetch specific query from new API
       const res = await fetch(`/api/queries/${encodeURIComponent(queryId)}`, { headers })
-      if (res.status === 401) { window.location.href = '/login'; return false }
+      if (res.status === 401) { window.location.replace('/login?reason=expired'); return false }
       if (res.status === 404) throw new Error("This video doesn't exist or was deleted.")
       if (!res.ok) throw new Error(await res.text())
       const query = await res.json()

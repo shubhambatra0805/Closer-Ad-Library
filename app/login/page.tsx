@@ -3,10 +3,19 @@ import React, { useEffect, useState } from 'react'
 import AuthButton from '../../components/AuthButton'
 import Spinner from '../../components/Spinner'
 import type { SignInError } from '../../lib/firebaseClient'
+import { useToast } from '../../components/ui/Toast'
 
 export default function LoginPage(): React.ReactElement {
   const [processing, setProcessing] = useState(true)
   const [error, setError] = useState<SignInError | null>(null)
+
+  const toast = useToast()
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get('reason')
+    if (reason === 'signed-out') toast({ tone: 'info', title: "You've been signed out" })
+    if (reason === 'expired') toast({ tone: 'warning', title: 'Your session has ended', message: 'Sign in again to see your videos.' })
+    if (reason) window.history.replaceState(null, '', '/login') // no repeat toast on refresh
+  }, [toast])
 
   useEffect(() => {
     let mounted = true

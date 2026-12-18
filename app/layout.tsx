@@ -1,6 +1,7 @@
 import React from 'react'
 import './globals.css'
 import SideNav from '../components/SideNav'
+import SessionGuard from '../components/SessionGuard'
 import { ToastProvider } from '../components/ui/Toast'
 import { TooltipProvider } from '../components/ui/Tooltip'
 // import ThemeToggle from '../components/ThemeToggle'
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }):
       <body className="antialiased font-sans bg-slate-50 text-slate-900 h-screen overflow-hidden">
         <TooltipProvider>
         <ToastProvider>
+        <SessionGuard />
         {/* <ThemeToggle /> */}
         <div className="flex h-screen flex-col md:flex-row">
           <SideNav />

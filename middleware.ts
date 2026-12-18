@@ -31,8 +31,11 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // allow request to proceed; server APIs will verify the cookie
-  return NextResponse.next()
+  // allow request to proceed; server APIs will verify the cookie.
+  // no-store keeps private pages out of the back/forward cache, so Back after sign-out re-hits this check
+  const res = NextResponse.next()
+  res.headers.set('Cache-Control', 'private, no-store')
+  return res
 }
 
 export const config = {
