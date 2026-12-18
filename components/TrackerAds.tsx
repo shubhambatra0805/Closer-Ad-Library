@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Button from './ui/Button'
+import Spinner from './Spinner'
 import Badge from './ui/Badge'
 import Card from './ui/Card'
 import Skeleton from './ui/Skeleton'
@@ -293,10 +294,11 @@ export default function TrackerAds(): React.ReactElement {
       {queries?.length !== 0 && (
         <div className="flex items-center gap-3">
           {queries && queries.length > 0 && (
-            <Button variant="outline" onClick={handleRefresh} loading={refreshing} disabled={refreshing || refreshingIds.length > 0}>
-              {!refreshing && <RefreshIcon />}
+            <button type="button" onClick={handleRefresh} disabled={refreshing || refreshingIds.length > 0}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 disabled:cursor-not-allowed disabled:opacity-50">
+              {refreshing ? <Spinner className="h-4 w-4" /> : <RefreshIcon />}
               {refreshing ? 'Checking ads...' : 'Reload list'}
-            </Button>
+            </button>
           )}
           <Button onClick={() => router.push('/')}>Track new video</Button>
         </div>
