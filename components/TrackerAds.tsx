@@ -38,6 +38,7 @@ type QueryGroup = {
   queryId: string
   pageId: string | null
   brandName?: string | null
+  brandHandle?: string | null
   ads: TrackerAd[]
   totalAds: number
   queryThumbnail?: string | null
@@ -150,6 +151,7 @@ export default function TrackerAds(): React.ReactElement {
           queryId: query.id,
           pageId: query.page_id || null,
           brandName: query.brand?.name || realAds.map((a: any) => { const i = a.liveAdInfo ?? a.adInfo; return i?.snapshot?.page_name ?? i?.page_name }).find(Boolean) || null,
+          brandHandle: query.brand?.ig_username || null,
           ads: realAds.map((ad: any) => ({
             id: ad.adId || ad.id,
             url: ad.url ?? null,
@@ -429,7 +431,13 @@ export default function TrackerAds(): React.ReactElement {
                         {name}
                       </Link>
                     </Tooltip>
-                    {query.createdAt && <p className="mt-0.5 text-xs text-slate-500">Added {new Date(query.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</p>}
+                    {(query.brandHandle || query.createdAt) && (
+                      <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
+                        {/* z-10 lifts the link above the row link that covers the whole row */}
+                        {query.brandHandle && <a href={`https://www.instagram.com/${query.brandHandle}/`} target="_blank" rel="noopener noreferrer" className="relative z-10 rounded text-primary-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40">@{query.brandHandle}</a>}
+                        {query.createdAt && <span>Added {new Date(query.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>}
+                      </p>
+                    )}
                   </div>
 
                   <div className="col-span-2 xl:col-span-1">

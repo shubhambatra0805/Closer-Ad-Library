@@ -35,6 +35,8 @@ const fmt = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month:
 
 export default function AdRow({ adId, url, preview, caption, pageName, handle, pagePic, startDate, endDate, daysLive, isActive, children }: Props) {
   const until = isActive === false ? endDate : null
+  // Some saved ads have no url; every Meta ad ID opens in the Ad Library
+  const link = url || (/^\d+$/.test(adId) ? `https://www.facebook.com/ads/library/?id=${adId}` : null)
   const status = <Badge tone={isActive ? 'concave' : 'concaveMuted'} dot>{isActive === null ? 'Unknown' : isActive ? 'Live' : 'Ended'}</Badge>
   const initial = (pageName || '?').charAt(0).toUpperCase()
   const shortId = adId.length > 12 ? `${adId.slice(0, 4)}…${adId.slice(-4)}` : adId
@@ -92,9 +94,9 @@ export default function AdRow({ adId, url, preview, caption, pageName, handle, p
         <div className="hidden text-sm font-semibold text-slate-900 xl:block">{daysLive ?? '—'}</div>
         <div className="hidden xl:block">{status}</div>
         <div className="flex-shrink-0">
-          {url && (
+          {link && (
             <Tooltip content="View in Ad Library">
-              <a href={url} target="_blank" rel="noopener noreferrer" aria-label="View in Ad Library" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-white hover:text-primary-600">
+              <a href={link} target="_blank" rel="noopener noreferrer" aria-label="View in Ad Library" className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-white hover:text-primary-600">
                 <ExternalLinkIcon />
               </a>
             </Tooltip>

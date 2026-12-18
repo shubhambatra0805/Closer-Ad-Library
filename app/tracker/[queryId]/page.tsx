@@ -12,6 +12,7 @@ import SafeImage from '../../../components/ui/SafeImage'
 import AdRow, { AdRowHeader } from '../../../components/ui/AdRow'
 import { EditRightsDialog, DeleteVideoDialog } from '../../../components/VideoDialogs'
 import { EditIcon, RefreshIcon, TrashIcon, VideoIcon } from '../../../components/ui/Icons'
+import PlatformIcons, { platformCounts } from '../../../components/ui/Platforms'
 import { useToast } from '../../../components/ui/Toast'
 import Spinner from '../../../components/Spinner'
 import type { LatestCheck } from '../../../lib/latestCheck'
@@ -93,6 +94,7 @@ export default function QueryDetailPage(): React.ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [pageId, setPageId] = useState<string | null>(null)
   const [brandName, setBrandName] = useState<string | null>(null)
+  const [brandHandle, setBrandHandle] = useState<string | null>(null)
   const [phashes, setPhashes] = useState<any>(null)
   const [days, setDays] = useState<number | null>(null)
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null)
@@ -231,6 +233,7 @@ export default function QueryDetailPage(): React.ReactElement {
       setCreatedAt(query.created_at ?? null)
       setPageId(query.page_id ?? null)
       setBrandName(query.brand?.name ?? null)
+      setBrandHandle(query.brand?.ig_username ?? null)
       setLastRefreshed(query.last_refreshed ?? query.last_queried ?? null)
 
       console.log('[QueryDetail] Loaded query:', queryId)
@@ -432,6 +435,7 @@ export default function QueryDetailPage(): React.ReactElement {
     }
   })
   const title = rows.find(r => r.pageName)?.pageName || brandName || 'Video details'
+  const platforms = platformCounts(ads)
 
   // Client page, so no metadata export: name the tab after the video instead of the generic app title
   const tabTitle = loading ? 'Video details' : error?.startsWith('This video') ? 'Video not found' : error ? 'Video details' : title
@@ -493,7 +497,11 @@ export default function QueryDetailPage(): React.ReactElement {
               <h1 className="text-2xl font-semibold tracking-tight text-slate-900 [overflow-wrap:anywhere]">{title}</h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                 {liveCount + endedCount > 0 && <Badge tone={live ? 'concave' : 'concaveMuted'} dot>{live ? 'Live' : 'Ended'}</Badge>}
-                {brandName && brandName !== title && <span>Brand <span className="font-medium text-slate-700">{brandName}</span></span>}
+                {/* The page picture in ad data is the creator's, so the brand gets a plain text link */}
+                {pageId
+                  ? <span>Brand <a href={`https://www.facebook.com/${pageId}`} target="_blank" rel="noopener noreferrer" className="rounded font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40">{brandName || 'page'}</a></span>
+                  : brandName && brandName !== title && <span>Brand <span className="font-medium text-slate-700">{brandName}</span></span>}
+                {brandHandle && <a href={`https://www.instagram.com/${brandHandle}/`} target="_blank" rel="noopener noreferrer" className="rounded font-medium text-primary-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40">@{brandHandle}</a>}
                 {lastChecked > 0 && <span>Checked {new Date(lastChecked).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
               </div>
             </div>
@@ -509,10 +517,11 @@ export default function QueryDetailPage(): React.ReactElement {
 
           <div className="col-span-2 mt-2 sm:mt-auto sm:pt-7"><RightsMeter days={days} used={used} live={live} /></div>
 
-          <dl className="col-span-2 mt-2 grid grid-cols-2 gap-4 border-t border-slate-200/70 pt-5 sm:mt-6 lg:grid-cols-4">
+          <dl className="col-span-2 mt-2 grid grid-cols-2 gap-4 border-t border-slate-200/70 pt-5 sm:mt-6 lg:grid-cols-5">
             <Fact label="Rights period">{days ? plural(days, 'day') : 'Not set'}</Fact>
             <Fact label="First live">{Number.isFinite(firstLive) ? fmtDate(firstLive) : ads.length ? 'Unknown' : 'Not yet'}</Fact>
             <Fact label="Tracked ads">{adCounts || 'None'}</Fact>
+            <Fact label="Runs on">{platforms.total ? <span className="mt-1 block"><PlatformIcons {...platforms} /></span> : ads.length ? 'Unknown' : 'Not yet'}</Fact>
             <Fact label="Added">{createdAt ? fmtDate(createdAt) : 'Unknown'}</Fact>
           </dl>
         </div>
