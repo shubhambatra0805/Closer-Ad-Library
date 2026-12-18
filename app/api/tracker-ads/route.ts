@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 
+// Any failure to verify the caller (no cookie, bad or expired token) is a 401, not a server error
+const uidOrNull = (headers: Headers) => getUidFromAuthHeader(headers).catch(() => null)
+
 const COLLECTION = process.env.TRACKED_ADS_COLLECTION || 'tracked_ads'
 
 async function getFirestore() {
@@ -32,7 +35,7 @@ async function getFirestore() {
 
 export async function GET(req: Request) {
   try {
-    const uid = await getUidFromAuthHeader(req.headers)
+    const uid = await uidOrNull(req.headers)
     if (!uid) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
 
     const firestore = await getFirestore()
@@ -43,13 +46,13 @@ export async function GET(req: Request) {
     return NextResponse.json({ ads })
   } catch (err: any) {
     console.error('/api/tracked-ads GET error', err)
-    return NextResponse.json({ message: 'Server error', details: String(err?.message ?? err) }, { status: 500 })
+    return NextResponse.json({ message: 'Server error' }, { status: 500 })
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const uid = await getUidFromAuthHeader(req.headers)
+    const uid = await uidOrNull(req.headers)
     if (!uid) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
 
     const body = await req.json()
@@ -91,13 +94,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, url: adUrl, days: adDays })
   } catch (err: any) {
     console.error('/api/tracked-ads POST error', err)
-    return NextResponse.json({ message: 'Server error', details: String(err?.message ?? err) }, { status: 500 })
+    return NextResponse.json({ message: 'Server error' }, { status: 500 })
   }
 }
 
 export async function PATCH(req: Request) {
   try {
-    const uid = await getUidFromAuthHeader(req.headers)
+    const uid = await uidOrNull(req.headers)
     if (!uid) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
 
     const body = await req.json()
@@ -118,13 +121,13 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ ok: true })
   } catch (err: any) {
     console.error('/api/tracked-ads PATCH error', err)
-    return NextResponse.json({ message: 'Server error', details: String(err?.message ?? err) }, { status: 500 })
+    return NextResponse.json({ message: 'Server error' }, { status: 500 })
   }
 }
 
 export async function DELETE(req: Request) {
   try {
-    const uid = await getUidFromAuthHeader(req.headers)
+    const uid = await uidOrNull(req.headers)
     if (!uid) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 })
 
     const url = new URL(req.url)
@@ -170,6 +173,6 @@ export async function DELETE(req: Request) {
     }
   } catch (err: any) {
     console.error('/api/tracked-ads DELETE error', err)
-    return NextResponse.json({ message: 'Server error', details: String(err?.message ?? err) }, { status: 500 })
+    return NextResponse.json({ message: 'Server error' }, { status: 500 })
   }
 }
