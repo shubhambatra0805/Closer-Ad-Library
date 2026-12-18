@@ -11,6 +11,7 @@ import PageHeader from './ui/PageHeader'
 import Alert from './ui/Alert'
 import SegmentedControl from './ui/SegmentedControl'
 import { Field, Input } from './ui/Field'
+import { parseReelUrl } from '../utils/parseReelUrl'
 import { InstagramIcon, SearchIcon, UploadIcon } from './ui/Icons'
 
 export default function VideoQuery(): React.ReactElement {
@@ -22,6 +23,8 @@ export default function VideoQuery(): React.ReactElement {
   // Upload mode: 'file' or 'instagram'
   const [uploadMode, setUploadMode] = useState<'file' | 'instagram'>('file')
   const [instagramUrl, setInstagramUrl] = useState('')
+  const reelCheck = instagramUrl.trim() ? parseReelUrl(instagramUrl) : null
+  const reelError = reelCheck && 'error' in reelCheck ? reelCheck.error : null
   
   const [file, setFile] = useState<File | null>(null)
   // We'll upload files to GCS by default and notify the server (avoids Vercel payload limits)
@@ -234,6 +237,7 @@ export default function VideoQuery(): React.ReactElement {
       if (!file) return setError('Please pick a video file to upload')
     } else {
       if (!instagramUrl) return setError('Please enter an Instagram reel URL')
+      if (reelError) return setError(reelError)
     }
     
     if (!pageId) return setError('Please select a brand (required)')
@@ -746,11 +750,15 @@ export default function VideoQuery(): React.ReactElement {
               )}
             </Field>
           ) : (
-            <Field label="Instagram Reel URL" hint="Paste the Instagram reel URL here. We'll automatically download the highest quality version.">
+            <Field label="Instagram Reel URL" hint={reelError
+              ? <span id="reel-url-error" role="alert" className="text-red-600">{reelError}</span>
+              : "Paste the Instagram reel URL here. We'll automatically download the highest quality version."}>
               <Input
                 type="text"
                 value={instagramUrl}
                 onChange={(e) => setInstagramUrl(e.target.value)}
+                aria-invalid={!!reelError}
+                aria-describedby={reelError ? 'reel-url-error' : undefined}
                 placeholder="https://www.instagram.com/reel/..."
                 icon={<InstagramIcon />}
               />
@@ -836,7 +844,7 @@ export default function VideoQuery(): React.ReactElement {
             <Button
               type="submit"
               loading={loading}
-              disabled={loading || !pageId || (uploadMode === 'file' ? !file : !instagramUrl)}
+              disabled={loading || !pageId || (uploadMode === 'file' ? !file : !instagramUrl || !!reelError)}
             >
               {loading ? (uploadMode === 'instagram' ? 'Downloading...' : 'Uploading…') : 'Track video'}
             </Button>

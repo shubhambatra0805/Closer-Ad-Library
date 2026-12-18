@@ -1,6 +1,6 @@
 import { getUidFromAuthHeader } from '../../../lib/firebaseAdmin'
 import { NextResponse } from 'next/server'
-import { extractShortcodeFromUrl } from '../../../utils/extractShortcode'
+import { parseReelUrl } from '../../../utils/parseReelUrl'
 import * as crypto from 'crypto'
 
 const ROCKETAPI_KEY = process.env.ROCKET_API_TOKEN
@@ -43,9 +43,12 @@ export async function POST(req: Request) {
     const body = await req.json()
     const { instagramUrl } = body
 
-    if (!instagramUrl) {
+    if (typeof instagramUrl !== 'string' || !instagramUrl.trim()) {
       return NextResponse.json({ error: 'Instagram URL is required' }, { status: 400 })
     }
+    // Same check as the form: reject non-reel links before spending a RocketAPI call
+    const reel = parseReelUrl(instagramUrl)
+    if ('error' in reel) return NextResponse.json({ error: reel.error }, { status: 400 })
 
     console.log('[instagram-to-gcs] Processing Instagram URL:', instagramUrl)
 
@@ -57,10 +60,7 @@ export async function POST(req: Request) {
     console.log('[instagram-to-gcs] API token available:', !!ROCKETAPI_KEY)
 
     // Step 1: Extract shortcode from URL
-    const shortcode = extractShortcodeFromUrl(instagramUrl)
-    if (!shortcode) {
-      return NextResponse.json({ error: 'Could not extract shortcode from URL' }, { status: 400 })
-    }
+    const { shortcode } = reel
 
     console.log('[instagram-to-gcs] Extracted shortcode:', shortcode)
 
