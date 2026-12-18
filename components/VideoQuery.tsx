@@ -182,7 +182,7 @@ export default function VideoQuery(): React.ReactElement {
   }
 
   const uploadFileToGcs = async (videoFile: File): Promise<string> => {
-    setStatusMessage('Preparing upload to GCS...')
+    setStatusMessage('Preparing upload…')
     const upReq = await fetch('/api/upload-url', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -198,7 +198,7 @@ export default function VideoQuery(): React.ReactElement {
     setGcsPath(uploadGcsPath)
 
     console.log('[VideoQuery] Got signed upload URL for:', videoFile.name)
-    setStatusMessage('Uploading file to GCS...')
+    setStatusMessage('Uploading video…')
     setIsUploading(true)
     setProgress(0)
 
@@ -243,8 +243,8 @@ export default function VideoQuery(): React.ReactElement {
     if (!pageId) return setError('Please select a brand (required)')
 
     setLoading(true)
-    if (uploadMode === 'instagram') setStatusMessage('Downloading Instagram reel...')
-    else setStatusMessage('Preparing upload to GCS...')
+    if (uploadMode === 'instagram') setStatusMessage('Fetching reel…')
+    else setStatusMessage('Preparing upload…')
     setResults(null)
     
     try {
@@ -253,7 +253,7 @@ export default function VideoQuery(): React.ReactElement {
 
       if (uploadMode === 'instagram') {
         // Handle Instagram URL
-        setStatusMessage('Downloading Instagram reel...')
+        setStatusMessage('Fetching reel…')
         const instagramRes = await fetch('/api/instagram-to-gcs', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -277,7 +277,7 @@ export default function VideoQuery(): React.ReactElement {
         finalGcsPath = await uploadFileToGcs(file!)
       }
 
-      setStatusMessage('Notifying server...')
+      setStatusMessage('Processing video…')
       // Validate days: must be positive integer
       if (!Number.isInteger(days) || days <= 0) throw new Error('Days must be a positive integer')
       // Notify our server to call Cloud Run with the GCS path and days
@@ -325,7 +325,7 @@ export default function VideoQuery(): React.ReactElement {
       console.log('[VideoQuery] Query ID from response:', queryId)
       
       // Update the GCP-created query document with user metadata
-      setStatusMessage('Saving query metadata...')
+      setStatusMessage('Saving…')
       try {
         const tokenModule = await import('../lib/firebaseClient')
         const token = await tokenModule.getIdToken()
@@ -359,7 +359,7 @@ export default function VideoQuery(): React.ReactElement {
       // Confirmed matches are tracked server-side (lib/autoTrack.ts) when the tracker page loads; tracking here too fetched each ad twice.
       console.log('[VideoQuery] Redirecting to:', `/tracker/${encodeURIComponent(queryId)}`)
       
-      setStatusMessage('Done - Redirecting to tracker...')
+      setStatusMessage('Opening results…')
       
       // Redirect to tracker detail page (even if there are no results)
       setTimeout(() => {
@@ -837,16 +837,13 @@ export default function VideoQuery(): React.ReactElement {
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-4 sm:px-6">
-            {statusMessage && (
-              <div className="mr-auto text-sm text-slate-500" role="status" aria-live="polite">{statusMessage}</div>
-            )}
             <Button variant="outline" type="button" onClick={resetForm}>Reset</Button>
             <Button
               type="submit"
-              loading={loading}
-              disabled={loading || !pageId || (uploadMode === 'file' ? !file : !instagramUrl || !!reelError)}
+              loading={loading || !!statusMessage}
+              disabled={loading || !!statusMessage || !pageId || (uploadMode === 'file' ? !file : !instagramUrl || !!reelError)}
             >
-              {loading ? (uploadMode === 'instagram' ? 'Downloading...' : 'Uploading…') : 'Track video'}
+              <span role="status" aria-live="polite">{statusMessage ?? (loading ? 'Starting…' : 'Track video')}</span>
             </Button>
           </div>
         </form>
