@@ -1,5 +1,6 @@
 "use client"
 import React, { useState } from 'react'
+import { notFound } from 'next/navigation'
 import PageHeader from '../../components/ui/PageHeader'
 import { Field, Input } from '../../components/ui/Field'
 import Button from '../../components/ui/Button'
@@ -17,6 +18,8 @@ type Result = {
 }
 
 export default function AdCodeCheckPage(): React.ReactElement {
+  // Disabled until the Meta token works again (every lookup returns 401). Remove this line to bring the page back.
+  notFound()
   const [url, setUrl] = useState('')
   const [adCode, setAdCode] = useState('')
   const [loading, setLoading] = useState(false)

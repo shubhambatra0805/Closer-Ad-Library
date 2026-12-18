@@ -9,7 +9,8 @@ import { ListIcon, SearchIcon, VideoIcon } from './ui/Icons'
 const navItems = [
   { href: '/', label: 'Track new video', Icon: VideoIcon },
   { href: '/tracker', label: 'Tracked videos', Icon: ListIcon },
-  { href: '/adcode-check', label: 'Ad code checker', Icon: SearchIcon },
+  // Hidden until the Meta token works again (every lookup returns 401); see app/adcode-check/page.tsx
+  // { href: '/adcode-check', label: 'Ad code checker', Icon: SearchIcon },
 ]
 
 export default function SideNav(): React.ReactElement | null {
